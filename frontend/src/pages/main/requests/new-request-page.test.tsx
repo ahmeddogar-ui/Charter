@@ -29,12 +29,16 @@ function serveCreate() {
   return state;
 }
 
-function serveRooms(schedule: { starts_at: string; ends_at: string }[] = []) {
+/** `schedule` maps a day ("2030-01-15") to the slots the server returns. */
+function serveRooms(
+  schedule: Record<string, { starts_at: string; ends_at: string }[]> = {},
+) {
   server.use(
     http.get("/api/rooms", () => HttpResponse.json([ROOM])),
-    http.get(`/api/rooms/${ROOM.id}/bookings`, () =>
-      HttpResponse.json(schedule),
-    ),
+    http.get(`/api/rooms/${ROOM.id}/bookings`, ({ request }) => {
+      const day = new URL(request.url).searchParams.get("day") ?? "";
+      return HttpResponse.json(schedule[day] ?? []);
+    }),
   );
 }
 
@@ -122,16 +126,14 @@ describe("new funding request", () => {
 
 describe("new room booking request", () => {
   it("shows the room's taken times on the chosen day", async () => {
-    serveRooms([
-      {
-        starts_at: new Date("2030-01-15T10:00").toISOString(),
-        ends_at: new Date("2030-01-15T11:30").toISOString(),
-      },
-      {
-        starts_at: new Date("2030-01-16T09:00").toISOString(),
-        ends_at: new Date("2030-01-16T10:00").toISOString(),
-      },
-    ]);
+    serveRooms({
+      "2030-01-15": [
+        {
+          starts_at: new Date("2030-01-15T10:00").toISOString(),
+          ends_at: new Date("2030-01-15T11:30").toISOString(),
+        },
+      ],
+    });
     const { user } = renderApp(NEW_REQUEST_URL, { signedInAs: LEAD });
     await screen.findByRole("heading", { name: "New request" });
 

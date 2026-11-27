@@ -103,38 +103,29 @@ export function BookingFields({
   );
 }
 
-/** The chosen room's taken times on the chosen (local) day, so a lead sees
- * what is free before submitting. The server still refuses a clash. */
+/** The chosen room's taken times on the chosen day, so a lead sees what is
+ * free before submitting. The server still refuses a clash. */
 function RoomDaySchedule({ form }: { form: UseFormReturn<RequestFormValues> }) {
-  const [roomId, date] = useWatch({
+  const [roomId, day] = useWatch({
     control: form.control,
     name: ["room_id", "date"],
   });
   const schedule = useQuery({
-    queryKey: ["rooms", roomId, "bookings"],
-    queryFn: () => apiFetch<BookedSlot[]>(`/rooms/${roomId}/bookings`),
-    enabled: Boolean(roomId),
+    queryKey: ["rooms", roomId, "bookings", day],
+    queryFn: () =>
+      apiFetch<BookedSlot[]>(`/rooms/${roomId}/bookings?day=${day}`),
+    enabled: Boolean(roomId && day),
   });
-  if (!roomId || !date || !schedule.data) return null;
-
-  const dayStart = new Date(`${date}T00:00`);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setDate(dayEnd.getDate() + 1);
-  const taken = schedule.data
-    .map((slot) => ({
-      start: new Date(slot.starts_at),
-      end: new Date(slot.ends_at),
-    }))
-    .filter(({ start, end }) => start < dayEnd && end > dayStart);
+  if (!roomId || !day || !schedule.data) return null;
 
   return (
     <p className="text-sm text-gray-500 dark:text-gray-400" aria-live="polite">
-      {taken.length === 0
+      {schedule.data.length === 0
         ? "Nothing booked in this room that day yet."
-        : `Already booked that day: ${taken
+        : `Already booked that day: ${schedule.data
             .map(
-              ({ start, end }) =>
-                `${TIME_FORMAT.format(start)}–${TIME_FORMAT.format(end)}`,
+              (slot) =>
+                `${TIME_FORMAT.format(new Date(slot.starts_at))}–${TIME_FORMAT.format(new Date(slot.ends_at))}`,
             )
             .join(", ")}`}
     </p>

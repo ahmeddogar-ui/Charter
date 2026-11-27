@@ -221,10 +221,12 @@ asserts exactly one succeeds.
 
 #### Room schedules and the cache
 
-`GET /api/rooms/{room_id}/bookings` lists a room's taken slots that haven't
-ended: the bookings that hold it (`SLOT_HOLDING_STATUSES`, the same set as
-the exclusion constraint), start and end only. The booking form shows the
-chosen day's slots, so a lead sees what is free before submitting. No club
+`GET /api/rooms/{room_id}/bookings?day=YYYY-MM-DD` lists a room's taken
+slots on one campus day (`CAMPUS_TIME_ZONE`, America/Toronto): the bookings
+that hold it (`SLOT_HOLDING_STATUSES`, the same set as the exclusion
+constraint) and overlap the day, start and end only. The booking form shows
+them for the chosen room and date, so a lead sees what is free before
+submitting. No club
 or title is returned, so every signed-in user may see the same answer.
 
 It is the one cached endpoint, because it is the one read that is the same
@@ -232,13 +234,14 @@ for every user (no permission filter, so nothing can leak between users),
 read every time someone plans a booking, and changed only by booking writes,
 which all go through `_commit` in `services/requests.py`:
 
-- **Cache-aside.** `list_room_schedule` reads `room-schedule:{room_id}`; on a
-  miss it queries Postgres and stores the result for 60 seconds. An unknown
+- **Cache-aside.** `list_room_schedule` reads `room-schedule:{room_id}:{day}`;
+  on a miss it queries Postgres and stores the result for 60 seconds. An unknown
   room is a 404 and is never stored.
 - **Invalidation.** After every committed write to a booking (create, edit,
   submit, start review, approve, reject, request changes, cancel) `_commit`
-  deletes that room's key; an edit that moves a booking also deletes the old
-  room's. Deleting after the commit, not before, stops a reader from caching
+  deletes the keys of the days the booking covers (one, or two past
+  midnight); an edit also deletes the keys of the room and days it held
+  before. Deleting after the commit, not before, stops a reader from caching
   the old schedule from a transaction that hasn't committed. Some of these
   writes don't change the slots (approve keeps the slot held); clearing on
   every booking write is one rule with nothing to forget.
@@ -250,8 +253,8 @@ which all go through `_commit` in `services/requests.py`:
   error is logged and treated as a miss, with a 0.5 s socket timeout, so a
   dead Redis slows requests slightly but never fails them.
 - **Tests** use fakeredis (`tests/test_room_schedule.py`): a second read is a
-  hit, each kind of booking write clears the key, a move clears both rooms,
-  and the endpoint works with no Redis and with Redis down. Every other test
+  hit, each kind of booking write clears the key, a move clears the old and
+  new room and day, a booking past midnight shows on both days, and the endpoint works with no Redis and with Redis down. Every other test
   runs with the cache off (`REDIS_URL=""` in `conftest.py`), because a cache
   outlives the per-test rollback.
 
@@ -415,6 +418,7 @@ database is Neon Postgres. See the README for the steps.
 | Cache only the room schedule | The only read that is identical for every user, read-heavy and changed through one write path (`_commit`); per-user lists (clubs, requests) would need a key per user and risk serving one user's data to another | Caching the admin activity log (cleared by every action in the app) or `/rooms` (rooms only change through migrations, and the query is already trivial) |
 | Delete the key after the commit; 60 s TTL | Deleting before the commit lets a concurrent reader re-cache the old rows; the TTL bounds the remaining race and a failed delete | Write-through (updating the cached list on each write duplicates the query's logic) |
 | Redis optional, errors are a miss | Postgres has every answer; a cache must not add an outage | Failing requests when Redis is down |
-| Whole upcoming schedule per room, filtered to a day in the browser | One key per room is simple to invalidate; a room has few upcoming bookings | A key per room and day, which needs time-zone-aware day boundaries on the server and deleting every day a booking touches |
+| One key per room and campus day | At the designed scale a room has over a thousand upcoming bookings; the form needs one day's. A booking covers at most two days, so a write clears at most four keys (old and new) | The whole upcoming schedule per room (about 80 KB per read at scale); arbitrary time ranges, whose keys no write could find to delete |
+| Day boundaries in the campus time zone | Every user of a day shares one key; the rooms are on campus | The browser's time zone, which splits one day into a key per zone |
 | fakeredis in tests | Tests stay one `pytest` against Postgres with no Redis to run; fakeredis implements the commands used | A Redis service in CI and locally |
 | Rooms seeded by their migration | Every environment needs them; no admin UI exists for rooms yet | Seeding rooms only in `seed-demo` |

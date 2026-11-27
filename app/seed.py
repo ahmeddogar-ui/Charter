@@ -7,7 +7,6 @@ database."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -30,7 +29,12 @@ from app.services.clubs import (
     submit_club_for_user,
 )
 from app.services.comments import post_comment
-from app.services.requests import act_on_request, create_request, list_rooms
+from app.services.requests import (
+    CAMPUS_TIME_ZONE,
+    act_on_request,
+    create_request,
+    list_rooms,
+)
 from app.services.requirements import (
     approve_requirement,
     reject_requirement,
@@ -239,8 +243,6 @@ _FUNDING = [
     ("Robotics Club", RequestStatus.cancelled, "Team jackets", [("Jackets x12", 540)]),
 ]
 
-# UTM's time zone: demo bookings are at local hours there.
-CAMPUS_TIME_ZONE = ZoneInfo("America/Toronto")
 
 # (club, status, title, room, days from now, local start hour, hours)
 _BOOKINGS = [
