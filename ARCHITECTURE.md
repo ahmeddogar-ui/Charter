@@ -64,6 +64,14 @@ Every schema change is an Alembic migration in `alembic/` at the repo root.
   requirement steps, comments, role changes and request actions. A club's
   history, its discussion, a request's history and the admin's activity log
   are all queries over it. `EventType` names the vocabulary.
+- **One API request per database connection.** `LimitApiConcurrency`
+  (`main.py`) lets at most 15 `/api` requests (the pool's size plus
+  overflow) run at once; the rest wait on the event loop. FastAPI runs a
+  request's sync dependencies, handler and `get_db` cleanup as separate steps
+  on one 40-thread pool, holding the connection between them. Without the
+  limit, the first load test deadlocked: every thread was a new request
+  waiting for a connection, while the 15 requests holding connections waited
+  for a thread, until the pool's 30 s timeout failed them all.
 - **Validate at the edge.** Pydantic schemas trim and bound every string
   (`schemas.py`); the database adds enums, unique constraints, a lowercase-email
   check and foreign keys. Services trust their input.
@@ -421,4 +429,5 @@ database is Neon Postgres. See the README for the steps.
 | One key per room and campus day | At the designed scale a room has over a thousand upcoming bookings; the form needs one day's. A booking covers at most two days, so a write clears at most four keys (old and new) | The whole upcoming schedule per room (about 80 KB per read at scale); arbitrary time ranges, whose keys no write could find to delete |
 | Day boundaries in the campus time zone | Every user of a day shares one key; the rooms are on campus | The browser's time zone, which splits one day into a key per zone |
 | fakeredis in tests | Tests stay one `pytest` against Postgres with no Redis to run; fakeredis implements the commands used | A Redis service in CI and locally |
+| Admit one API request per pool connection | Makes the threadpool deadlock impossible: an admitted request always finds a free connection, so no thread waits on the pool | A bigger pool (moves the threshold, doesn't remove it); async `get_db` (tried: `get_current_user` still holds the connection between steps); rewriting every route as async |
 | Rooms seeded by their migration | Every environment needs them; no admin UI exists for rooms yet | Seeding rooms only in `seed-demo` |

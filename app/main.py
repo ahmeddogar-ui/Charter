@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -5,9 +6,10 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
-from app.database import DbSession
+from app.database import DB_CONNECTIONS, DbSession
 from app.exceptions import Conflict, DomainError, Forbidden, NotFound, Unauthorized
 from app.routers.activity import router as activity_router
 from app.routers.auth import router as auth_router
@@ -40,6 +42,35 @@ async def revalidate_html_pages(
 
 
 app.middleware("http")(revalidate_html_pages)
+
+
+class LimitApiConcurrency:
+    """Lets at most one API request per database connection run at a time;
+    the rest wait here, on the event loop, holding neither a thread nor a
+    connection.
+
+    Without it the app deadlocks under load. FastAPI runs a request's sync
+    dependencies (get_db, get_current_user), its handler and get_db's cleanup
+    as separate steps on one 40-thread pool, and the request holds its
+    connection between them. Once every thread is a new request waiting for
+    a connection, the requests holding the 15 connections can't get a thread
+    to finish, until the pool's 30 s timeout fails them all. A pure ASGI
+    middleware, so the slot is freed only after get_db has returned the
+    connection."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.slots = asyncio.Semaphore(DB_CONNECTIONS)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith("/api"):
+            await self.app(scope, receive, send)
+            return
+        async with self.slots:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(LimitApiConcurrency)
 
 STATUS_FOR_ERROR: dict[type[DomainError], int] = {
     NotFound: 404,
