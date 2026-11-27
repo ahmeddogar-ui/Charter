@@ -46,6 +46,9 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-at-least-32-bytes")
 # Pin flags a developer might set in their shell or .env.
 os.environ["ENABLE_API_DOCS"] = "false"
+# No cache unless a test installs one (tests/test_room_schedule.py): a cache
+# outlives the per-test rollback, so it would leak data between tests.
+os.environ["REDIS_URL"] = ""
 
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

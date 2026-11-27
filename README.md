@@ -240,6 +240,7 @@ first request after that takes about a minute.
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | no | `30` | Lifetime of an access token |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | no | `14` | Lifetime of a login (refresh token) |
 | `ALGORITHM` | no | `HS256` | JWT signing algorithm |
+| `REDIS_URL` | no | unset | Redis for the room-schedule cache (`redis://localhost:6379/0`). Unset, nothing is cached and the app works the same; if Redis goes down, reads fall back to Postgres |
 | `PORT` | no | `8000` | Port the Docker image listens on (Render sets it) |
 | `TEST_DATABASE_URL` | tests | `postgresql://localhost:5432/club_setup_tool_test` (via `make`) | Disposable database for pytest; its name must contain `test` |
 | `E2E_DATABASE_URL` | tests | `postgresql://localhost:5432/club_setup_tool_e2e_test` | Database for the Playwright run |

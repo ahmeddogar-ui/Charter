@@ -12,10 +12,12 @@ from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from app import cache
 from app.exceptions import Conflict, Forbidden, NotFound
 from app.listing import Page, paginate
 from app.models import (
     AWAITING_APPROVAL_STATUSES,
+    SLOT_HOLDING_STATUSES,
     Clubs,
     ClubStatus,
     Event,
@@ -52,6 +54,9 @@ TIME_BOUND_ACTIONS = (
     RequestAction.approve,
 )
 NO_DOUBLE_BOOKING_CONSTRAINT = "no_double_booking"
+# How stale a room's schedule may get if a write's cache delete fails. Every
+# booking write clears it, so this only bounds the failure case.
+ROOM_SCHEDULE_TTL_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -201,6 +206,50 @@ def list_rooms(db: Session) -> list[Room]:
     return db.query(Room).order_by(Room.name).all()
 
 
+@dataclass(frozen=True)
+class BookedSlot:
+    starts_at: datetime
+    ends_at: datetime
+
+
+def list_room_schedule(db: Session, room_id: int) -> list[BookedSlot]:
+    """The room's taken slots that haven't ended, earliest first: times only,
+    so anyone signed in may see them. Cache-aside: the same answer for every
+    user, cleared by every booking write (_commit)."""
+    key = _room_schedule_key(room_id)
+    cached = cache.get_json(key)
+    if cached is not None:
+        return [
+            BookedSlot(datetime.fromisoformat(start), datetime.fromisoformat(end))
+            for start, end in cached
+        ]
+
+    if db.get(Room, room_id) is None:
+        raise NotFound("Room not found")
+    slots = [
+        BookedSlot(starts_at, ends_at)
+        for starts_at, ends_at in db.execute(
+            select(func.lower(Request.booked_during), func.upper(Request.booked_during))
+            .where(
+                Request.room_id == room_id,
+                Request.status.in_(SLOT_HOLDING_STATUSES),
+                func.upper(Request.booked_during) > func.now(),
+            )
+            .order_by(Request.booked_during)
+        ).tuples()
+    ]
+    cache.set_json(
+        key,
+        [[slot.starts_at.isoformat(), slot.ends_at.isoformat()] for slot in slots],
+        ROOM_SCHEDULE_TTL_SECONDS,
+    )
+    return slots
+
+
+def _room_schedule_key(room_id: int) -> str:
+    return f"room-schedule:{room_id}"
+
+
 # --- writing ----------------------------------------------------------------
 
 
@@ -240,7 +289,8 @@ def update_request(
     request, club = _get_with_club(db, request_id, for_update=True)
     ensure_owner(club, user)
     new_room_id = details.room_id if isinstance(details, RoomBookingDetails) else None
-    _lock_rooms(db, {request.room_id, new_room_id})
+    old_room_id = request.room_id
+    _lock_rooms(db, {old_room_id, new_room_id})
     if request.status not in EDITABLE_STATUSES:
         raise Conflict(
             "Only a draft, or a request with changes requested, can be edited"
@@ -254,6 +304,9 @@ def update_request(
         _store_details(db, request, details)
     request.updated_at = datetime.now(UTC)
     _commit(db, request)
+    if old_room_id is not None and old_room_id != new_room_id:
+        # Moved out of a room (_commit clears the new one): its schedule changed.
+        cache.delete(_room_schedule_key(old_room_id))
     return _view(db, request, club, user)
 
 
@@ -471,8 +524,9 @@ def _record(
 
 def _commit(db: Session, request: Request) -> None:
     """Commits, turning the database's no-double-booking refusal into a
-    Conflict that names the room. Read the name first: a failed commit
-    expires every loaded object."""
+    Conflict that names the room, then clears a booking's cached room
+    schedule. Read the room first: a failed commit expires every loaded
+    object."""
     with db.no_autoflush:
         room = db.get(Room, request.room_id) if request.room_id is not None else None
     room_name = room.name if room is not None else ""
@@ -489,6 +543,10 @@ def _commit(db: Session, request: Request) -> None:
                 "Choose another time or room."
             ) from error
         raise
+    # After the commit, so no reader can cache the old schedule again from a
+    # transaction that hasn't committed yet.
+    if room is not None:
+        cache.delete(_room_schedule_key(room.id))
 
 
 def _view(db: Session, request: Request, club: Clubs, user: User) -> RequestView:

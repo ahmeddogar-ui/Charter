@@ -5,6 +5,7 @@ Club Operations Platform is one service: a FastAPI backend that serves a JSON AP
 
 ```
 browser ──► FastAPI ──┬─ /api/...            routers → services → SQLAlchemy → Postgres
+                      │                      (room schedules: services → app/cache.py → Redis, optional)
                       ├─ /health, /dbhealth  liveness and database checks
                       └─ any other path      frontend/dist (index.html for page navigations)
 ```
@@ -22,6 +23,7 @@ setups.
 | `services/` | Business rules: `auth`, `clubs`, `requirements`, `comments`, `users`, `activity`, `requests`. No FastAPI imports |
 | `request_types.py` | Request types as data: each type's form fields (a details model) and its ordered approval steps |
 | `request_transitions.py` | The one request state machine every type shares |
+| `cache.py` | The optional Redis cache: JSON get/set/delete, a no-op without `REDIS_URL`, a logged miss when Redis fails |
 | `listing.py` | What every paged list shares: `Page`, `paginate` (items + count) and `contains` (escaped `ILIKE`) |
 | `transitions.py` | The club state machine: which status changes are allowed, by whom, and their guards |
 | `models.py` | SQLAlchemy tables, enums and constraints |
@@ -217,6 +219,42 @@ swapping rooms at once queue instead of deadlocking (also tested).
 `test_request_concurrency.py` books one slot from 20 parallel transactions and
 asserts exactly one succeeds.
 
+#### Room schedules and the cache
+
+`GET /api/rooms/{room_id}/bookings` lists a room's taken slots that haven't
+ended: the bookings that hold it (`SLOT_HOLDING_STATUSES`, the same set as
+the exclusion constraint), start and end only. The booking form shows the
+chosen day's slots, so a lead sees what is free before submitting. No club
+or title is returned, so every signed-in user may see the same answer.
+
+It is the one cached endpoint, because it is the one read that is the same
+for every user (no permission filter, so nothing can leak between users),
+read every time someone plans a booking, and changed only by booking writes,
+which all go through `_commit` in `services/requests.py`:
+
+- **Cache-aside.** `list_room_schedule` reads `room-schedule:{room_id}`; on a
+  miss it queries Postgres and stores the result for 60 seconds. An unknown
+  room is a 404 and is never stored.
+- **Invalidation.** After every committed write to a booking (create, edit,
+  submit, start review, approve, reject, request changes, cancel) `_commit`
+  deletes that room's key; an edit that moves a booking also deletes the old
+  room's. Deleting after the commit, not before, stops a reader from caching
+  the old schedule from a transaction that hasn't committed. Some of these
+  writes don't change the slots (approve keeps the slot held); clearing on
+  every booking write is one rule with nothing to forget.
+- **Staleness is bounded and harmless.** The usual cache-aside race (a slow
+  reader stores what it read just before a write's delete) and a failed
+  delete both end when the TTL does. The schedule is advice: the exclusion
+  constraint still refuses a double booking whatever the form showed.
+- **Optional.** Without `REDIS_URL` `app/cache.py` does nothing. A Redis
+  error is logged and treated as a miss, with a 0.5 s socket timeout, so a
+  dead Redis slows requests slightly but never fails them.
+- **Tests** use fakeredis (`tests/test_room_schedule.py`): a second read is a
+  hit, each kind of booking write clears the key, a move clears both rooms,
+  and the endpoint works with no Redis and with Redis down. Every other test
+  runs with the cache off (`REDIS_URL=""` in `conftest.py`), because a cache
+  outlives the per-test rollback.
+
 ### Users, roles and the activity log
 
 - `GET /api/users` (admins) searches name or email and filters by role;
@@ -374,4 +412,9 @@ database is Neon Postgres. See the README for the steps.
 | Exclusion constraint for double booking | The database guarantees it under any concurrency or code path | Check-then-insert in the service, which races |
 | Room row lock before booking writes | Racing bookings queue instead of deadlocking on each other's constraint checks; the 20-way test proves one wins | Retrying on deadlock |
 | Money in integer cents | Exact sums; no float rounding | `Numeric`/`Decimal`, which also works but complicates JSON and the frontend |
+| Cache only the room schedule | The only read that is identical for every user, read-heavy and changed through one write path (`_commit`); per-user lists (clubs, requests) would need a key per user and risk serving one user's data to another | Caching the admin activity log (cleared by every action in the app) or `/rooms` (rooms only change through migrations, and the query is already trivial) |
+| Delete the key after the commit; 60 s TTL | Deleting before the commit lets a concurrent reader re-cache the old rows; the TTL bounds the remaining race and a failed delete | Write-through (updating the cached list on each write duplicates the query's logic) |
+| Redis optional, errors are a miss | Postgres has every answer; a cache must not add an outage | Failing requests when Redis is down |
+| Whole upcoming schedule per room, filtered to a day in the browser | One key per room is simple to invalidate; a room has few upcoming bookings | A key per room and day, which needs time-zone-aware day boundaries on the server and deleting every day a booking touches |
+| fakeredis in tests | Tests stay one `pytest` against Postgres with no Redis to run; fakeredis implements the commands used | A Redis service in CI and locally |
 | Rooms seeded by their migration | Every environment needs them; no admin UI exists for rooms yet | Seeding rooms only in `seed-demo` |

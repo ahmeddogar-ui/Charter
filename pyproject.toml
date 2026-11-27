@@ -16,6 +16,7 @@ dependencies = [
     "pydantic[email]>=2.13.4",
     "pyjwt>=2.13.0",
     "python-dotenv>=1.2.3",
+    "redis>=8.2.0",
     "sqlalchemy>=2.0.52",
     "uvicorn>=0.52.4",
 ]
@@ -25,6 +26,7 @@ package = false
 
 [dependency-groups]
 dev = [
+    "fakeredis>=2.41.0",
     "httpx>=0.28.1",
     "mypy>=2.4.1",
     "pytest>=9.1.1",

@@ -248,6 +248,13 @@ class RoomOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class BookedSlotOut(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class LineItemOut(BaseModel):
     description: str
     amount_cents: int

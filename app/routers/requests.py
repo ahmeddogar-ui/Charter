@@ -9,6 +9,7 @@ from app.schemas import (
     PAGE_SIZE_DEFAULT,
     PAGE_SIZE_MAX,
     ApprovalOut,
+    BookedSlotOut,
     FundingDetailsOut,
     LineItemOut,
     NoteRequest,
@@ -31,6 +32,13 @@ router = APIRouter(tags=["requests"])
 @router.get("/rooms", response_model=list[RoomOut])
 def get_rooms(db: DbSession, current_user: User = Depends(get_current_user)):
     return service.list_rooms(db)
+
+
+@router.get("/rooms/{room_id}/bookings", response_model=list[BookedSlotOut])
+def get_room_schedule(
+    room_id: int, db: DbSession, current_user: User = Depends(get_current_user)
+):
+    return service.list_room_schedule(db, room_id)
 
 
 @router.post(
