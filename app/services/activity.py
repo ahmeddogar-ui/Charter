@@ -3,14 +3,17 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, aliased
 
 from app.listing import Page, paginate
 from app.models import (
     Clubs,
+    ClubStatus,
     Event,
     EventType,
     Request,
+    RequestStatus,
     Requirement,
     RequirementType,
     User,
@@ -57,6 +60,13 @@ def list_activity(
         .outerjoin(subject, subject.id == Event.subject_user_id)
         .outerjoin(Request, Request.id == Event.request_id)
         .outerjoin(Requirement, Requirement.id == Event.requirement_id)
+        # Drafts are their lead's own until submitted (a draft has never been
+        # submitted: neither workflow returns to it). Role changes have no
+        # club or request, so the joined status is NULL.
+        .filter(
+            or_(Clubs.status.is_(None), Clubs.status != ClubStatus.drafting),
+            or_(Request.status.is_(None), Request.status != RequestStatus.draft),
+        )
     )
     if filters.actor_id is not None:
         query = query.filter(Event.actor_id == filters.actor_id)

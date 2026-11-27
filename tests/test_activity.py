@@ -20,7 +20,7 @@ def activity(client, admin, **params):
 def history(client, db, admin, lead, other_lead):
     """Two clubs, a comment and a role change."""
     chess = make_club(db, lead, status=ClubStatus.submitted, name="Chess Club")
-    film = make_club(db, other_lead, name="Film Club")
+    film = make_club(db, other_lead, status=ClubStatus.submitted, name="Film Club")
     client.post(
         f"/api/clubs/{chess.id}/comments", json={"body": "Hi"}, headers=auth(admin)
     )
@@ -114,10 +114,11 @@ def test_events_stay_append_only_after_the_rename(db, admin, lead):
 
 
 def test_request_events_name_their_request(client, db, admin, lead):
-    from tests.request_helpers import create_request, funding_body
+    from tests.request_helpers import act_ok, create_request, funding_body
 
     club = make_club(db, lead, status=ClubStatus.approved)
     request = create_request(client, lead, club.id, funding_body(title="Spring social"))
+    act_ok(client, lead, request["id"], "submit")  # drafts stay out of the log
 
     [item] = activity(client, admin, event_type="request_created", club_id=club.id)[
         "items"

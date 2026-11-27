@@ -3,7 +3,7 @@ sees it. Admins and finance approvers see it from submission on."""
 
 import pytest
 
-from app.models import ClubStatus, UserRole
+from app.models import ClubStatus, RequirementStatus, UserRole
 from tests.conftest import auth, make_club, make_user
 from tests.request_helpers import act_ok, create_request, funding_body
 
@@ -64,3 +64,46 @@ def test_a_draft_request_is_private_until_submitted(client, db, lead, admin, fin
 
     for approver in (admin, finance):
         assert client.get(url, headers=auth(approver)).status_code == 200
+
+
+def logged_activity(client, admin):
+    """(event type, club, request title) for every event the admin sees."""
+    page = client.get("/api/activity", params={"limit": 100}, headers=auth(admin))
+    assert page.status_code == 200, page.text
+    body = page.json()
+    assert body["total"] == len(body["items"])
+    return {
+        (item["event_type"], item["club_name"], item["request_title"])
+        for item in body["items"]
+    }
+
+
+def test_the_activity_log_hides_drafts_until_submitted(client, db, lead, admin):
+    draft_club = make_club(
+        db,
+        lead,
+        status=ClubStatus.drafting,
+        requirement_status=RequirementStatus.submitted,
+        name="Secret Draft",
+    )
+    approved = make_club(db, lead, status=ClubStatus.approved, name="Robotics")
+    request = create_request(client, lead, approved.id, funding_body(title="Hidden"))
+    newcomer = make_user(db)
+    client.patch(
+        f"/api/users/{newcomer.id}/role", json={"role": "admin"}, headers=auth(admin)
+    )
+
+    before = logged_activity(client, admin)
+
+    assert ("created", "Secret Draft", None) not in before
+    assert ("request_created", "Robotics", "Hidden") not in before
+    assert ("created", "Robotics", None) in before
+    assert ("role_changed", None, None) in before
+
+    submitted = client.post(f"/api/clubs/{draft_club.id}/submit", headers=auth(lead))
+    assert submitted.status_code == 200, submitted.text
+    act_ok(client, lead, request["id"], "submit")
+    after = logged_activity(client, admin)
+
+    assert ("created", "Secret Draft", None) in after
+    assert ("request_created", "Robotics", "Hidden") in after
