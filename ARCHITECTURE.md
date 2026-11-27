@@ -231,7 +231,10 @@ asserts exactly one succeeds.
   as its note, paged newest first.
 - `GET /api/activity` (admins): every event, newest first, filtered by actor,
   club, event type and a date range (`since` inclusive, `until` exclusive).
-  Names come from joins, so a page is two queries (items and count).
+  Names come from joins, so a page is two queries (items and count). Events
+  of a drafting club or a draft request are left out until it is submitted;
+  the filter reads the current status, because neither workflow ever returns
+  to draft, so a draft has never been seen by a reviewer.
 
 ### Auth
 
