@@ -1,7 +1,7 @@
 [project]
-name = "club-setup-tool"
+name = "club-operations-platform"
 version = "0.1.0"
-description = "Register student clubs and review their paperwork: FastAPI + React"
+description = "Club Operations Platform: student club registration, requests and approvals (FastAPI + React)"
 readme = "README.md"
 authors = [
     { name = "ahmeddogar-ui", email = "azrael.dogar@gmail.com" }

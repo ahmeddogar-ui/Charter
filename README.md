@@ -1,4 +1,4 @@
-# Club Setup Tool
+# Club Operations Platform
 
 [![CI](https://github.com/ahmeddogar-ui/CLUB_SETUP_TOOL/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ahmeddogar-ui/CLUB_SETUP_TOOL/actions/workflows/ci.yml)
 

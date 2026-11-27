@@ -146,7 +146,7 @@ describe("list loading states", () => {
     renderApp("/review", { signedInAs: ADMIN });
 
     await waitFor(() =>
-      expect(document.title).toBe("Review queue · Club Setup"),
+      expect(document.title).toBe("Review queue · Club Operations Platform"),
     );
   });
 });

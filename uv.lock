@@ -265,7 +265,7 @@ wheels = [
 ]
 
 [[package]]
-name = "club-setup-tool"
+name = "club-operations-platform"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

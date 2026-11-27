@@ -42,8 +42,8 @@ export default function LandingPage() {
             Register and run your UTM student club in one place
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-gray-500 dark:text-gray-400">
-            From the first form to your first event, Club Setup keeps your
-            paperwork, approvals and history together.
+            From the first form to your first event, Club Operations Platform
+            keeps your paperwork, approvals and history together.
           </p>
 
           <div className="mt-8 flex flex-wrap justify-center gap-3">

@@ -47,7 +47,7 @@ export default function Error404Page() {
       </div>
 
       <p className="absolute inset-s-1/2 bottom-6 -translate-x-1/2 text-center text-sm text-gray-500 dark:text-gray-400">
-        &copy; {new Date().getFullYear()} - Club Setup
+        &copy; {new Date().getFullYear()} - Club Operations Platform
       </p>
     </div>
   );

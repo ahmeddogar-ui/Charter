@@ -1,6 +1,6 @@
 import { cn } from "@/utils";
 
-const APP_NAME = "Club Setup";
+const APP_NAME = "Club Operations Platform";
 
 interface AppLogoProps {
   showName?: boolean;
