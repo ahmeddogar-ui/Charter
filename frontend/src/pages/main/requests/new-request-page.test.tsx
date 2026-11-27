@@ -29,8 +29,13 @@ function serveCreate() {
   return state;
 }
 
-function serveRooms() {
-  server.use(http.get("/api/rooms", () => HttpResponse.json([ROOM])));
+function serveRooms(schedule: { starts_at: string; ends_at: string }[] = []) {
+  server.use(
+    http.get("/api/rooms", () => HttpResponse.json([ROOM])),
+    http.get(`/api/rooms/${ROOM.id}/bookings`, () =>
+      HttpResponse.json(schedule),
+    ),
+  );
 }
 
 describe("new funding request", () => {
@@ -116,6 +121,39 @@ describe("new funding request", () => {
 });
 
 describe("new room booking request", () => {
+  it("shows the room's taken times on the chosen day", async () => {
+    serveRooms([
+      {
+        starts_at: new Date("2030-01-15T10:00").toISOString(),
+        ends_at: new Date("2030-01-15T11:30").toISOString(),
+      },
+      {
+        starts_at: new Date("2030-01-16T09:00").toISOString(),
+        ends_at: new Date("2030-01-16T10:00").toISOString(),
+      },
+    ]);
+    const { user } = renderApp(NEW_REQUEST_URL, { signedInAs: LEAD });
+    await screen.findByRole("heading", { name: "New request" });
+
+    await user.click(screen.getByRole("radio", { name: /Room booking/ }));
+    await user.selectOptions(
+      await screen.findByLabelText(/^Room \*/),
+      "DV 2074 — Davis (30)",
+    );
+    await user.type(screen.getByLabelText(/^Date/), "2030-01-15");
+
+    expect(
+      await screen.findByText("Already booked that day: 10:00–11:30"),
+    ).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/^Date/));
+    await user.type(screen.getByLabelText(/^Date/), "2030-01-17");
+
+    expect(
+      await screen.findByText("Nothing booked in this room that day yet."),
+    ).toBeInTheDocument();
+  });
+
   it("lists the rooms and saves the times as ISO timestamps", async () => {
     serveRooms();
     const state = serveCreate();

@@ -3,12 +3,17 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { OctagonAlertIcon } from "@/icons";
 import { apiFetch } from "@/lib/api";
-import type { Room } from "@/lib/request-types";
+import type { BookedSlot, Room } from "@/lib/request-types";
 import { useQuery } from "@tanstack/react-query";
-import { useFormState, type UseFormReturn } from "react-hook-form";
+import { useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import type { RequestFormValues } from "./request-schema";
 
 const ROOM_SELECT_ID = "request-room";
+const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 const SELECT_CLASS =
   "h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 aria-invalid:border-red-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
@@ -67,6 +72,8 @@ export function BookingFields({
         <FieldError errors={[errors.date]} />
       </Field>
 
+      <RoomDaySchedule form={form} />
+
       <div className="grid gap-5 sm:grid-cols-2">
         <Field data-invalid={Boolean(errors.start_time)}>
           <FieldLabel className="mb-1.5 block">
@@ -93,5 +100,43 @@ export function BookingFields({
         </Field>
       </div>
     </div>
+  );
+}
+
+/** The chosen room's taken times on the chosen (local) day, so a lead sees
+ * what is free before submitting. The server still refuses a clash. */
+function RoomDaySchedule({ form }: { form: UseFormReturn<RequestFormValues> }) {
+  const [roomId, date] = useWatch({
+    control: form.control,
+    name: ["room_id", "date"],
+  });
+  const schedule = useQuery({
+    queryKey: ["rooms", roomId, "bookings"],
+    queryFn: () => apiFetch<BookedSlot[]>(`/rooms/${roomId}/bookings`),
+    enabled: Boolean(roomId),
+  });
+  if (!roomId || !date || !schedule.data) return null;
+
+  const dayStart = new Date(`${date}T00:00`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  const taken = schedule.data
+    .map((slot) => ({
+      start: new Date(slot.starts_at),
+      end: new Date(slot.ends_at),
+    }))
+    .filter(({ start, end }) => start < dayEnd && end > dayStart);
+
+  return (
+    <p className="text-sm text-gray-500 dark:text-gray-400" aria-live="polite">
+      {taken.length === 0
+        ? "Nothing booked in this room that day yet."
+        : `Already booked that day: ${taken
+            .map(
+              ({ start, end }) =>
+                `${TIME_FORMAT.format(start)}–${TIME_FORMAT.format(end)}`,
+            )
+            .join(", ")}`}
+    </p>
   );
 }

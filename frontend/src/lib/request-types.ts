@@ -38,6 +38,12 @@ export interface Room {
   capacity: number;
 }
 
+/** A time a room is already held (GET /rooms/{id}/bookings). */
+export interface BookedSlot {
+  starts_at: string;
+  ends_at: string;
+}
+
 export interface LineItem {
   description: string;
   amount_cents: number;
