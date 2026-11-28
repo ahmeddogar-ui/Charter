@@ -20,3 +20,7 @@ class Conflict(DomainError):
 
 class Unauthorized(DomainError):
     pass
+
+
+class TooManyRequests(DomainError):
+    pass

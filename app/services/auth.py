@@ -13,6 +13,7 @@ from app.core.security import (
     verify_password,
 )
 from app.exceptions import Conflict, Forbidden, Unauthorized
+from app.login_limit import count_login_attempt
 from app.models import RefreshToken, User, UserRole
 from app.services.users import ensure_role_change_allowed
 
@@ -57,8 +58,10 @@ def _verify_credentials(db: Session, email: str, password: str) -> User:
     return user
 
 
-def log_in(db: Session, email: str, password: str) -> tuple[str, str]:
-    """Returns (access token, refresh token), or raises Unauthorized."""
+def log_in(db: Session, email: str, password: str, client_ip: str) -> tuple[str, str]:
+    """Returns (access token, refresh token), or raises Unauthorized, or
+    TooManyRequests once this client has tried this email too often."""
+    count_login_attempt(client_ip, normalize_email(email))
     user = _verify_credentials(db, email, password)
     refresh_token = new_refresh_token()
     db.add(

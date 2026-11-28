@@ -10,7 +10,14 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
 from app.database import DB_CONNECTIONS, DbSession
-from app.exceptions import Conflict, DomainError, Forbidden, NotFound, Unauthorized
+from app.exceptions import (
+    Conflict,
+    DomainError,
+    Forbidden,
+    NotFound,
+    TooManyRequests,
+    Unauthorized,
+)
 from app.routers.activity import router as activity_router
 from app.routers.auth import router as auth_router
 from app.routers.clubs import router as clubs_router
@@ -77,6 +84,7 @@ STATUS_FOR_ERROR: dict[type[DomainError], int] = {
     Forbidden: 403,
     Conflict: 409,
     Unauthorized: 401,
+    TooManyRequests: 429,
 }
 
 
