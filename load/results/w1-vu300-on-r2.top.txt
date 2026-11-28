@@ -1,0 +1,37 @@
+ state  | wait_event_type | wait_event | count 
+--------+-----------------+------------+-------
+ active |                 |            |    21
+(1 row)
+
+Processes: 686 total, 26 running, 660 sleeping, 3972 threads 
+2026/11/28 14:41:04
+Load Avg: 31.22, 25.37, 15.23 
+CPU usage: 61.39% user, 8.47% sys, 30.13% idle 
+SharedLibs: 628M resident, 143M data, 94M linkedit.
+MemRegions: 1539 total, 125M resident, 142M private, 1399M shared.
+PhysMem: 15G used (2295M wired, 5709M compressor), 134M unused.
+VM: 330T vsize, 6144M framework vsize, 6283611(0) swapins, 7737068(0) swapouts.
+Networks: packets: 23870320/8116M in, 22014369/5657M out.
+Disks: 20174852/452G read, 11814502/342G written.
+
+PID    %CPU MEM    COMMAND         
+16831  55.8 162M   python3.13      
+97696  28.0 1097M+ Google Chrome He
+18984  20.6 51M+   postgres        
+0      16.8 41M-   kernel_task     
+468    11.5 469M-  WindowServer    
+1163   11.1 519M+  Google Chrome   
+16840  5.6  141M+  k6              
+1238   4.1  499M+  Google Chrome He
+480    2.3  31M-   coreaudiod      
+95946  1.9  204M-  Google Chrome He
+9228   1.7  17M    postgres        
+98679  1.6  4320K  redis-server    
+71995  1.4  29M+   mediaanalysisd  
+1239   1.2  72M+   Google Chrome He
+19003  1.2  4800K+ top             
+1273   1.0  305M-  Spotify         
+1019   0.9  16M    WindowManager   
+43873  0.9  13M    bluetoothd      
+59671  0.8  96M+   Google Chrome He
+6762   0.8  2510M  idea            

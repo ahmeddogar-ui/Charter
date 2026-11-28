@@ -1,0 +1,60 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:me}
+    ✓ 'p(95)<5000' p(95)=1.33ms
+
+    http_req_duration{name:room schedule}
+    ✓ 'p(95)<5000' p(95)=1.85ms
+
+    http_req_duration{name:write}
+    ✓ 'p(95)<5000' p(95)=5.44ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 21558   179.540514/s
+    checks_succeeded...: 100.00% 21558 out of 21558
+    checks_failed......: 0.00%   0 out of 21558
+
+    ✓ schedule 200
+
+    HTTP
+    http_req_duration..............: avg=1.38ms   med=1.04ms   p(95)=3.81ms max=48.63ms
+      { expected_response:true }...: avg=1.38ms   med=1.04ms   p(95)=3.81ms max=48.63ms
+      { name:me }..................: avg=939.42µs med=867.62µs p(95)=1.33ms max=23.27ms
+      { name:room schedule }.......: avg=1.25ms   med=1.11ms   p(95)=1.85ms max=27.64ms
+      { name:write }...............: avg=3.87ms   med=3.77ms   p(95)=5.44ms max=48.63ms
+    http_req_failed................: 0.00% 0 out of 48005
+    http_reqs......................: 48005 399.797866/s
+
+    EXECUTION
+    iteration_duration.............: avg=2.82ms   med=2.09ms   p(95)=7.6ms  max=56.13ms
+    iterations.....................: 24001 199.88644/s
+    vus............................: 1     min=0          max=2  
+    vus_max........................: 400   min=400        max=400
+
+    NETWORK
+    data_received..................: 22 MB 184 kB/s
+    data_sent......................: 13 MB 109 kB/s
+
+
+
+
+== run: workers=4 cache=on dataset=club_setup_tool_load script=read-heavy.js image=club-pinned-app k6=RATE=200 DURATION=2m (k6 exit 0)
+== redis
+keyspace_hits:18515
+keyspace_misses:3043
+== postgres
+queries: 95766
+queries/s: 798.0
+== docker stats at 120s / 2 (CPU % of one vCPU: k6's ceiling is 200%)
+NAME                              CPU %     MEM USAGE / LIMIT
+club-pinned-k6-run-7e26efaf8e44   7.74%     139MiB / 7.748GiB
+club-pinned-app-1                 46.32%    409.4MiB / 7.748GiB
+club-pinned-db-1                  6.50%     191.4MiB / 7.748GiB
+club-pinned-redis-1               0.52%     10.59MiB / 7.748GiB

@@ -1,0 +1,66 @@
+setup: workers=1 vus=300 cache=on
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:activity}
+    ✓ 'p(95)<5000' p(95)=831.78ms
+
+    http_req_duration{name:clubs}
+    ✓ 'p(95)<5000' p(95)=426.59ms
+
+    http_req_duration{name:me}
+    ✓ 'p(95)<5000' p(95)=422.43ms
+
+    http_req_duration{name:requests}
+    ✓ 'p(95)<5000' p(95)=485.19ms
+
+    http_req_duration{name:room schedule}
+    ✓ 'p(95)<5000' p(95)=419.63ms
+
+    http_req_duration{name:rooms}
+    ✓ 'p(95)<5000' p(95)=425.97ms
+
+    http_req_duration{name:write}
+    ✓ 'p(95)<5000' p(95)=437.21ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 17960   146.481033/s
+    checks_succeeded...: 100.00% 17960 out of 17960
+    checks_failed......: 0.00%   0 out of 17960
+
+    ✓ schedule 200
+
+    HTTP
+    http_req_duration..............: avg=279.77ms med=264.33ms p(95)=484.15ms max=1.18s   
+      { expected_response:true }...: avg=279.77ms med=264.33ms p(95)=484.15ms max=1.18s   
+      { name:activity }............: avg=510.12ms med=489.24ms p(95)=831.78ms max=1.18s   
+      { name:clubs }...............: avg=263.85ms med=259.92ms p(95)=426.59ms max=635.69ms
+      { name:me }..................: avg=257.55ms med=251.12ms p(95)=422.43ms max=632.85ms
+      { name:requests }............: avg=303.52ms med=298.73ms p(95)=485.19ms max=703.02ms
+      { name:room schedule }.......: avg=257.9ms  med=251.04ms p(95)=419.63ms max=634.57ms
+      { name:rooms }...............: avg=260.52ms med=255.18ms p(95)=425.97ms max=637.18ms
+      { name:write }...............: avg=270.47ms med=262.3ms  p(95)=437.21ms max=641.51ms
+    http_req_failed................: 0.00%  0 out of 64705
+    http_reqs......................: 64705  527.731359/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.99s    med=1.98s    p(95)=2.76s    max=3.59s   
+    iterations.....................: 18230  148.683142/s
+    vus............................: 37     min=37         max=300
+    vus_max........................: 300    min=300        max=300
+
+    NETWORK
+    data_received..................: 127 MB 1.0 MB/s
+    data_sent......................: 16 MB  129 kB/s
+
+
+
+--- redis
+keyspace_hits:15519
+keyspace_misses:2441

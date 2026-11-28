@@ -1,0 +1,38 @@
+ state  | wait_event_type | wait_event | count 
+--------+-----------------+------------+-------
+ idle   | Client          | ClientRead |    49
+ active |                 |            |     3
+(2 rows)
+
+Processes: 548 total, 4 running, 544 sleeping, 3501 threads 
+2026/11/28 14:53:02
+Load Avg: 4.11, 11.64, 15.71 
+CPU usage: 28.57% user, 4.80% sys, 66.61% idle 
+SharedLibs: 584M resident, 132M data, 89M linkedit.
+MemRegions: 0 total, 0B resident, 128M private, 1333M shared.
+PhysMem: 15G used (2195M wired, 6044M compressor), 71M unused.
+VM: 270T vsize, 6144M framework vsize, 6284983(0) swapins, 7737068(0) swapouts.
+Networks: packets: 29973521/9556M in, 28106666/7088M out.
+Disks: 20305209/455G read, 11909138/344G written.
+
+PID    %CPU MEM   COMMAND         
+28062  10.3 148M- python3.13      
+96125  9.9  921M+ Google Chrome He
+0      9.8  72M-  kernel_task     
+1163   9.3  504M- Google Chrome   
+28079  8.7  54M+  postgres        
+468    8.0  440M+ WindowServer    
+28963  7.5  53M+  postgres        
+28060  6.8  82M+  python3.13      
+28098  6.2  54M+  postgres        
+28063  5.9  82M-  python3.13      
+28089  5.8  54M+  postgres        
+28054  5.7  82M-  python3.13      
+28171  5.7  54M+  postgres        
+28133  5.5  54M+  postgres        
+28964  5.4  53M+  postgres        
+28056  5.2  81M+  python3.13      
+28055  5.0  81M+  python3.13      
+28070  4.9  59M+  k6              
+29151  4.3  53M+  postgres        
+28140  3.9  54M+  postgres        

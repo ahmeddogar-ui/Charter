@@ -1,0 +1,76 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:activity}
+    ✓ 'p(95)<5000' p(95)=4.94ms
+
+    http_req_duration{name:clubs}
+    ✓ 'p(95)<5000' p(95)=3.21ms
+
+    http_req_duration{name:me}
+    ✓ 'p(95)<5000' p(95)=1.92ms
+
+    http_req_duration{name:requests}
+    ✓ 'p(95)<5000' p(95)=4.77ms
+
+    http_req_duration{name:room schedule}
+    ✓ 'p(95)<5000' p(95)=1.75ms
+
+    http_req_duration{name:rooms}
+    ✓ 'p(95)<5000' p(95)=1.99ms
+
+    http_req_duration{name:write}
+    ✓ 'p(95)<5000' p(95)=8.19ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 8298    134.957597/s
+    checks_succeeded...: 100.00% 8298 out of 8298
+    checks_failed......: 0.00%   0 out of 8298
+
+    ✓ schedule 200
+
+    HTTP
+    http_req_duration..............: avg=1.97ms med=1.14ms   p(95)=4.4ms  max=55.58ms
+      { expected_response:true }...: avg=1.97ms med=1.14ms   p(95)=4.4ms  max=55.58ms
+      { name:activity }............: avg=3.96ms med=3.71ms   p(95)=4.94ms max=33.45ms
+      { name:clubs }...............: avg=2.36ms med=2.08ms   p(95)=3.21ms max=55.31ms
+      { name:me }..................: avg=1.13ms med=836.58µs p(95)=1.92ms max=54.94ms
+      { name:requests }............: avg=3.64ms med=3.74ms   p(95)=4.77ms max=55.58ms
+      { name:room schedule }.......: avg=1.24ms med=1ms      p(95)=1.75ms max=42.98ms
+      { name:rooms }...............: avg=1.35ms med=1.12ms   p(95)=1.99ms max=39.95ms
+      { name:write }...............: avg=4.66ms med=4.02ms   p(95)=8.19ms max=42.96ms
+    http_req_failed................: 0.00%  0 out of 29688
+    http_reqs......................: 29688  482.841785/s
+
+    EXECUTION
+    iteration_duration.............: avg=1s     med=1.01s    p(95)=1.45s  max=1.54s  
+    iterations.....................: 8401   136.632776/s
+    vus............................: 28     min=28         max=149
+    vus_max........................: 420    min=420        max=420
+
+    NETWORK
+    data_received..................: 56 MB  912 kB/s
+    data_sent......................: 7.0 MB 115 kB/s
+
+
+
+
+== run: workers=2 cache=on dataset=club_setup_tool_load script=club-traffic.js image=club-pinned-app k6=RATE=140 DURATION=1m (k6 exit 0)
+== redis
+keyspace_hits:7158
+keyspace_misses:1140
+== postgres
+queries: 71451
+queries/s: 1190.8
+== docker stats at 60s / 2 (CPU % of one vCPU: k6's ceiling is 200%)
+NAME                              CPU %     MEM USAGE / LIMIT
+club-pinned-k6-run-591d7ea50a7f   5.22%     170MiB / 7.748GiB
+club-pinned-app-1                 60.27%    235.7MiB / 7.748GiB
+club-pinned-db-1                  22.05%    196MiB / 7.748GiB
+club-pinned-redis-1               0.45%     10.53MiB / 7.748GiB
