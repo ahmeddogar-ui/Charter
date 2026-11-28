@@ -54,6 +54,17 @@ def test_has_known_logins_and_an_approved_club_for_the_lead(db):
     )
 
 
+def test_commits_its_planner_statistics(committed_db):
+    # As many rooms as the migration seeds, so no room outlives the test
+    # (committed_db empties every table but rooms).
+    sizes = LoadSizes(users=60, clubs=40, rooms=5, bookings=400, funding_requests=80)
+    seed_load(committed_db, sizes)
+
+    # ANALYZE is transactional: left open, closing the session rolls the
+    # statistics back and the planner has none.
+    assert not committed_db.in_transaction()
+
+
 def test_refuses_a_database_that_already_has_users(db):
     make_user(db)
     with pytest.raises(Conflict):

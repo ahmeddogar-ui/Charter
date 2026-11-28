@@ -185,7 +185,9 @@ def seed_load(
     _insert_funding(db, rng, sizes.funding_requests, approved_clubs, users, now)
     db.commit()
     # Fresh planner statistics, as a long-running database would have.
+    # ANALYZE is transactional, so it must be committed too.
     db.execute(text("ANALYZE"))
+    db.commit()
 
 
 @dataclass(frozen=True)
