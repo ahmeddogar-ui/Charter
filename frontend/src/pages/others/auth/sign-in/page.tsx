@@ -4,7 +4,10 @@ import SignIn from "./index";
 export default function SignInPage() {
   return (
     <>
-      <PageMeta title="Sign in" description="Sign in to Club Operations Platform" />
+      <PageMeta
+        title="Sign in"
+        description="Sign in to Club Operations Platform"
+      />
       <SignIn />
     </>
   );

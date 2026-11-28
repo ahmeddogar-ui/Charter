@@ -600,7 +600,9 @@ describe("club detail page title", () => {
     serveClub(club);
     await openClub(club);
 
-    await waitFor(() => expect(document.title).toBe("Chess Club · Club Operations Platform"));
+    await waitFor(() =>
+      expect(document.title).toBe("Chess Club · Club Operations Platform"),
+    );
   });
 });
 
