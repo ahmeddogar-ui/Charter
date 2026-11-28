@@ -4,6 +4,7 @@
 //
 //   k6 run load/club-traffic.js                     # http://localhost:8000
 //   BASE_URL=http://host:8000 VUS=50 DURATION=1m k6 run load/club-traffic.js
+//   RATE=40 DURATION=1m k6 run load/club-traffic.js  # 40 iterations/s
 import http from "k6/http";
 import { check, fail, sleep } from "k6";
 
@@ -17,9 +18,28 @@ const QUEUE_DEPTH = 200;
 
 const ENDPOINTS = ["room schedule", "rooms", "clubs", "requests", "activity", "me", "write"];
 
+// RATE switches to an open model: RATE iterations start every second however
+// slow responses get. With fixed VUs, throughput is capped by VUs and think
+// time, so it cannot show the highest load a configuration sustains.
+const RATE = Number(__ENV.RATE);
+const DURATION = __ENV.DURATION || "2m";
+const load = RATE
+  ? {
+      scenarios: {
+        arrivals: {
+          executor: "constant-arrival-rate",
+          rate: RATE,
+          timeUnit: "1s",
+          duration: DURATION,
+          preAllocatedVUs: RATE * 3,
+          maxVUs: RATE * 10,
+        },
+      },
+    }
+  : { vus: Number(__ENV.VUS || 100), duration: DURATION };
+
 export const options = {
-  vus: Number(__ENV.VUS || 100),
-  duration: __ENV.DURATION || "2m",
+  ...load,
   summaryTrendStats: ["avg", "med", "p(95)", "max"],
   // A threshold per endpoint only makes k6 report each one separately.
   thresholds: Object.fromEntries([
