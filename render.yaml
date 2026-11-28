@@ -1,4 +1,5 @@
-# Render Blueprint: one Docker web service. The database is on Neon, not Render.
+# Render Blueprint: one Docker web service and a Key Value (Redis) instance for
+# the room-schedule cache and the login rate limit. The database is on Neon.
 services:
   - type: web
     name: club-operations-platform
@@ -14,3 +15,19 @@ services:
       # Render serves over HTTPS, so the refresh cookie must be Secure.
       - key: SESSION_HTTPS_ONLY
         value: "true"
+      # uvicorn worker processes. The free instance has 0.1 CPU, which a
+      # second process would only share, and 512 MB, which fits one worker
+      # (about 160 MB under load) with room to spare. Raise it with the CPU.
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: club-operations-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: club-operations-redis
+    plan: free
+    # Empty: reachable only from Render's private network, not the internet.
+    ipAllowList: []
