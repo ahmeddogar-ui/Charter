@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, Query
 from app.core.security import require_role
 from app.database import DbSession
 from app.models import EventType, User, UserRole
-from app.schemas import PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, ActivityOut, Page
+from app.schemas import PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, ActivityOut, ActivityPageOut
 from app.services.activity import ActivityEntry, ActivityFilters, list_activity
 
 router = APIRouter(prefix="/activity", tags=["activity"])
 
 
-@router.get("", response_model=Page[ActivityOut])
+@router.get("", response_model=ActivityPageOut)
 def get_activity(
     db: DbSession,
     current_user: User = Depends(require_role(UserRole.admin)),
@@ -21,11 +21,14 @@ def get_activity(
     since: datetime | None = None,
     until: datetime | None = None,
     limit: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=PAGE_SIZE_MAX),
-    offset: int = Query(default=0, ge=0),
+    before: int | None = None,
 ):
     filters = ActivityFilters(actor_id, club_id, event_type, since, until)
-    page = list_activity(db, filters, limit, offset)
-    return Page(items=[_activity_out(entry) for entry in page.items], total=page.total)
+    page = list_activity(db, filters, limit, before)
+    return ActivityPageOut(
+        items=[_activity_out(entry) for entry in page.entries],
+        next_cursor=page.next_cursor,
+    )
 
 
 def _activity_out(entry: ActivityEntry) -> ActivityOut:

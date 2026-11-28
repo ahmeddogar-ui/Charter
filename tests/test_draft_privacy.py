@@ -71,7 +71,7 @@ def logged_activity(client, admin):
     page = client.get("/api/activity", params={"limit": 100}, headers=auth(admin))
     assert page.status_code == 200, page.text
     body = page.json()
-    assert body["total"] == len(body["items"])
+    assert body["next_cursor"] is None  # every event is on this page
     return {
         (item["event_type"], item["club_name"], item["request_title"])
         for item in body["items"]

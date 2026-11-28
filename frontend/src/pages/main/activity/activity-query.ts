@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import type { ActivityEntry, EventType, Page } from "@/lib/types";
+import type { ActivityPage, EventType } from "@/lib/types";
 import { isEventType } from "@/lib/labels";
 import { keepPreviousData } from "@tanstack/react-query";
 
@@ -54,7 +54,13 @@ export function readFilters(searchParams: URLSearchParams): ActivityFilters {
   };
 }
 
-/** The URL for these filters, always starting from page 1. */
+/** The `before` cursor in the URL: the page of events older than that one,
+ * or null for the newest. */
+export function readCursor(searchParams: URLSearchParams): string | null {
+  return readMatching(searchParams, "before", ID_PATTERN);
+}
+
+/** The URL for these filters, always starting from the newest page. */
 export function filtersToSearchParams(filters: ActivityFilters) {
   const params = new URLSearchParams();
   for (const [name, key] of Object.entries(URL_KEYS)) {
@@ -75,11 +81,12 @@ function startOfDay(date: string, days = 0): string {
   return start.toISOString();
 }
 
-export function activityPageQuery(filters: ActivityFilters, page: number) {
-  const params = new URLSearchParams({
-    limit: String(ACTIVITY_PAGE_SIZE),
-    offset: String((page - 1) * ACTIVITY_PAGE_SIZE),
-  });
+export function activityPageQuery(
+  filters: ActivityFilters,
+  before: string | null,
+) {
+  const params = new URLSearchParams({ limit: String(ACTIVITY_PAGE_SIZE) });
+  if (before) params.set("before", before);
   if (filters.actorId) params.set("actor_id", filters.actorId);
   if (filters.clubId) params.set("club_id", filters.clubId);
   if (filters.eventType) params.set("event_type", filters.eventType);
@@ -88,8 +95,8 @@ export function activityPageQuery(filters: ActivityFilters, page: number) {
   if (filters.until) params.set("until", startOfDay(filters.until, 1));
 
   return {
-    queryKey: ["activity", { ...filters, page }],
-    queryFn: () => apiFetch<Page<ActivityEntry>>(`/activity?${params}`),
+    queryKey: ["activity", { ...filters, before }],
+    queryFn: () => apiFetch<ActivityPage>(`/activity?${params}`),
     placeholderData: keepPreviousData,
   };
 }

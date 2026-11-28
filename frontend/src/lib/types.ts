@@ -127,6 +127,13 @@ export interface ActivityEntry {
   note: string | null;
 }
 
+/** One page of the activity log. `next_cursor` is the `before` of the next,
+ * older page; null on the last. */
+export interface ActivityPage {
+  items: ActivityEntry[];
+  next_cursor: number | null;
+}
+
 export interface LoginResponse {
   access_token: string;
   token_type: string;

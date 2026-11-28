@@ -221,6 +221,14 @@ class ActivityOut(BaseModel):
     note: str | None
 
 
+class ActivityPageOut(BaseModel):
+    """One page of the log. Pass `next_cursor` as `before` for the next,
+    older page; it is null on the last page."""
+
+    items: list[ActivityOut]
+    next_cursor: int | None
+
+
 RequestTitle = Annotated[
     str,
     StringConstraints(
