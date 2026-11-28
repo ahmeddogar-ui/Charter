@@ -10,6 +10,10 @@ services:
     # Docker's default 64 MB /dev/shm is too small for parallel queries at the
     # 1M-event scale: they fail with "could not resize shared memory segment".
     shm_size: 1gb
+    # For load/booking_race.py, which checks Postgres directly (5432 is
+    # usually the host's own Postgres).
+    ports:
+      - "5433:5432"
     # 4 workers x 15 pool connections (app/database.py) = 60, plus headroom.
     command: >
       postgres -c shared_preload_libraries=pg_stat_statements
