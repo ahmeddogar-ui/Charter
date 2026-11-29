@@ -20,6 +20,7 @@ COMPOSE=(docker compose -f "$LOAD_DIR/docker-compose.pinned.yml")
 DATASET=${DATASET:-club_setup_tool_load}
 SCRIPT=${SCRIPT:-club-traffic.js}
 RUN_DB=club_setup_tool_load_run
+HEALTH_TIMEOUT_SECONDS=60
 RESULT="$LOAD_DIR/results/pinned/$name.txt"
 mkdir -p "$(dirname "$RESULT")"
 
@@ -47,7 +48,15 @@ redis_cli CONFIG RESETSTAT >/dev/null
 redis_url=""
 [ "$cache" = on ] && redis_url=redis://redis:6379/0
 WEB_CONCURRENCY=$workers REDIS_URL=$redis_url "${COMPOSE[@]}" up -d --no-deps --force-recreate app
-until curl -sf http://localhost:8001/health >/dev/null; do sleep 1; done
+waited=0
+until curl -sf http://localhost:8001/health >/dev/null; do
+  if [ $waited -ge $HEALTH_TIMEOUT_SECONDS ]; then
+    echo "app not healthy after ${HEALTH_TIMEOUT_SECONDS}s: see ${COMPOSE[*]} logs app" >&2
+    exit 1
+  fi
+  sleep 1
+  waited=$((waited + 1))
+done
 sleep 3
 # Reset after startup, so migrations and pool warm-up are not counted.
 db_psql -d "$RUN_DB" -c "SELECT pg_stat_statements_reset()" >/dev/null
@@ -60,7 +69,8 @@ stats_file=$(mktemp)
 ) &
 
 k6_status=0
-"${COMPOSE[@]}" run --rm --no-deps "${k6_env[@]}" k6 run -q "/load/$SCRIPT" >"$RESULT" || k6_status=$?
+# The guarded expansion: bash 3.2 (macOS) calls an empty array unbound.
+"${COMPOSE[@]}" run --rm --no-deps ${k6_env[@]+"${k6_env[@]}"} k6 run -q "/load/$SCRIPT" >"$RESULT" || k6_status=$?
 wait
 
 queries=$(db_psql -d "$RUN_DB" -c "

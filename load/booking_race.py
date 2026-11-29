@@ -113,8 +113,12 @@ async def main() -> int:
         login.raise_for_status()
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         setup.headers.update(headers)
-        clubs = (await setup.get("/api/clubs?status=approved&limit=1")).json()["items"]
-        room_id = random.choice((await setup.get("/api/rooms")).json())["id"]
+        clubs_response = await setup.get("/api/clubs?status=approved&limit=1")
+        clubs_response.raise_for_status()
+        clubs = clubs_response.json()["items"]
+        rooms_response = await setup.get("/api/rooms")
+        rooms_response.raise_for_status()
+        room_id = random.choice(rooms_response.json())["id"]
 
         day = datetime.now(UTC).date() + timedelta(
             days=random.randint(DAYS_AHEAD_MIN, DAYS_AHEAD_MAX)
