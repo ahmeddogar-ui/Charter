@@ -1,5 +1,5 @@
-"""Login rate limiting: a Redis counter per client IP and email, shared by
-every worker process (app/login_limit.py)."""
+"""Login rate limiting: Redis counters per client IP and email and per email
+alone, shared by every worker process (app/login_limit.py)."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -9,7 +9,11 @@ import pytest
 
 from app import cache, login_limit
 from app.exceptions import TooManyRequests
-from app.login_limit import MAX_LOGIN_ATTEMPTS, count_login_attempt
+from app.login_limit import (
+    MAX_ATTEMPTS_PER_EMAIL,
+    MAX_LOGIN_ATTEMPTS,
+    count_login_attempt,
+)
 from tests.test_auth import login, register
 
 EMAIL = "ada@example.com"
@@ -76,8 +80,28 @@ def test_the_counter_resets_after_the_window(client, server, monkeypatch):
 def test_every_counter_expires(server):
     count_login_attempt("203.0.113.7", EMAIL)
 
-    key = "login-attempts:203.0.113.7:ada@example.com"
-    assert 0 < cache.client.ttl(key) <= login_limit.LOGIN_WINDOW_SECONDS
+    for key in (
+        "login-attempts:203.0.113.7:ada@example.com",
+        "login-attempts-by-email:ada@example.com",
+    ):
+        assert 0 < cache.client.ttl(key) <= login_limit.LOGIN_WINDOW_SECONDS
+
+
+def test_one_blocked_address_does_not_block_the_email_elsewhere(server):
+    for _ in range(MAX_LOGIN_ATTEMPTS):
+        count_login_attempt("203.0.113.7", EMAIL)
+    with pytest.raises(TooManyRequests):
+        count_login_attempt("203.0.113.7", EMAIL)
+
+    count_login_attempt("198.51.100.4", EMAIL)
+
+
+def test_rotating_addresses_on_one_email_hit_the_email_limit(server):
+    for attempt in range(MAX_ATTEMPTS_PER_EMAIL):
+        count_login_attempt(f"203.0.113.{attempt}", EMAIL)
+
+    with pytest.raises(TooManyRequests):
+        count_login_attempt("198.51.100.4", EMAIL)
 
 
 def test_two_workers_share_one_count(server, monkeypatch):
@@ -113,6 +137,7 @@ def test_login_works_when_redis_is_down(client, server, caplog):
 
     assert login(client, EMAIL, PASSWORD).status_code == 200
     assert "Login rate limit unavailable" in caplog.text
+    assert EMAIL not in caplog.text
 
 
 def test_login_is_unlimited_without_redis(client, monkeypatch):
