@@ -58,12 +58,15 @@ export default function LandingPage() {
 
       <main className="mx-auto w-full max-w-5xl px-6">
         <section className="py-16 text-center sm:py-24">
+          <p className="mb-4 text-sm font-medium tracking-wide text-brand-500 uppercase">
+            Club operations for student unions
+          </p>
           <h1 className="mx-auto max-w-3xl text-4xl font-semibold text-gray-800 sm:text-5xl dark:text-white/90">
             Register and run your UTM student club in one place
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-gray-500 dark:text-gray-400">
-            From the first form to your first event, Club Operations Platform
-            keeps your paperwork, approvals and history together.
+            From the first form to your first event, Charter keeps your
+            paperwork, approvals and history together.
           </p>
 
           <div className="mt-8 flex flex-wrap justify-center gap-3">

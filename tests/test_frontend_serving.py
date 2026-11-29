@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.main import revalidate_html_pages
 
-INDEX_HTML = "<!doctype html><title>Club Operations Platform</title>"
+INDEX_HTML = "<!doctype html><title>Charter</title>"
 PAGE_NAVIGATION = {"Accept": "text/html"}
 
 

@@ -1,8 +1,8 @@
 import { Helmet } from "react-helmet-async";
 
-const APP_NAME = "Club Operations Platform";
+const APP_NAME = "Charter";
 
-/** Sets the browser tab to "<title> · Club Operations Platform". */
+/** Sets the browser tab to "<title> · Charter". */
 export function PageMeta({
   title,
   description,

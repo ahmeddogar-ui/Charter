@@ -1,6 +1,6 @@
 # Architecture
 
-Club Operations Platform is one service: a FastAPI backend that serves a JSON API under
+Charter is one service: a FastAPI backend that serves a JSON API under
 `/api` and the built React app at every other path, backed by Postgres.
 
 ```

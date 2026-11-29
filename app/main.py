@@ -30,6 +30,7 @@ from app.routers.users import router as users_router
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 app = FastAPI(
+    title="Charter",
     docs_url="/api/docs" if settings.ENABLE_API_DOCS else None,
     openapi_url="/api/openapi.json" if settings.ENABLE_API_DOCS else None,
     redoc_url=None,

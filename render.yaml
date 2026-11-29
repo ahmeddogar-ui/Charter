@@ -2,7 +2,7 @@
 # the room-schedule cache and the login rate limit. The database is on Neon.
 services:
   - type: web
-    name: club-operations-platform
+    name: charter
     runtime: docker
     plan: free
     healthCheckPath: /health
@@ -23,11 +23,11 @@ services:
       - key: REDIS_URL
         fromService:
           type: keyvalue
-          name: club-operations-redis
+          name: charter-redis
           property: connectionString
 
   - type: keyvalue
-    name: club-operations-redis
+    name: charter-redis
     plan: free
     # Empty: reachable only from Render's private network, not the internet.
     ipAllowList: []

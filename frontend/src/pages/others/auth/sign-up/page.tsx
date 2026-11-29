@@ -6,7 +6,7 @@ export default function SignUpPage() {
     <>
       <PageMeta
         title="Sign up"
-        description="Create a Club Operations Platform account"
+        description="Create a Charter account"
       />
       <SignUp />
     </>

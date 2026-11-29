@@ -39,6 +39,22 @@ FROM (
   FROM events WHERE request_id IS NOT NULL GROUP BY request_id
 ) AS times
 WHERE requests.id = times.request_id;
+-- Each approval at its approval event's new time, nth to nth per request.
+UPDATE request_approvals
+SET approved_at = approval_events.created_at
+FROM (
+  SELECT id, row_number() OVER (PARTITION BY request_id ORDER BY approved_at, id) AS n
+  FROM request_approvals
+) AS ordered,
+(
+  SELECT request_id, created_at,
+    row_number() OVER (PARTITION BY request_id ORDER BY created_at, id) AS n
+  FROM events
+  WHERE event_type IN ('request_step_approved', 'request_approved')
+) AS approval_events
+WHERE request_approvals.id = ordered.id
+  AND approval_events.request_id = request_approvals.request_id
+  AND approval_events.n = ordered.n;
 COMMIT;
 SQL
 echo "Ready: $DATABASE_URL"

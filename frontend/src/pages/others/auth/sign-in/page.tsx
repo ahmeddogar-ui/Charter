@@ -6,7 +6,7 @@ export default function SignInPage() {
     <>
       <PageMeta
         title="Sign in"
-        description="Sign in to Club Operations Platform"
+        description="Sign in to Charter"
       />
       <SignIn />
     </>
