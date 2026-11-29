@@ -193,6 +193,21 @@ describe("activity page", () => {
     await waitFor(() => expect(queries.at(-1)?.has("before")).toBe(false));
   });
 
+  it("starts from the newest page again when a filter changes", async () => {
+    const queries = serveActivity([buildActivityEntry()], 41);
+    const { user } = renderApp("/activity?before=41", { signedInAs: ADMIN });
+
+    await user.selectOptions(
+      await screen.findByLabelText("Action"),
+      "Comment posted",
+    );
+
+    await waitFor(() =>
+      expect(queries.at(-1)?.get("event_type")).toBe("comment_posted"),
+    );
+    expect(queries.at(-1)?.has("before")).toBe(false);
+  });
+
   it("shows no pager when everything fits on one page", async () => {
     serveActivity([buildActivityEntry()], null);
     renderApp("/activity", { signedInAs: ADMIN });
