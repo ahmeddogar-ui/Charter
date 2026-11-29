@@ -1,4 +1,9 @@
-# Charter
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/charter-logo-dark.svg">
+    <img src="docs/brand/charter-logo-light.svg" alt="Charter" height="56">
+  </picture>
+</h1>
 
 Club operations for student unions.
 
