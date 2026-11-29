@@ -1,181 +1,82 @@
-# Handoff: v3 round (privacy, rename, cache, load test, demo)
+# Handoff: scaling, polish, Charter rebrand, trailer
 
 ## State
 
-- Branch: `v3-cache-load-demo`, from `main` (`bb78788`). Not merged, not pushed.
-- Latest commit before this handoff: `ac0e058`. The working tree was clean
-  apart from this file, which is committed on its own.
-- Plan: `docs/superpowers/plans/2026-11-27-v3-cache-load-demo.md` (written
-  before the switch to per-day schedules and seed-load; the commits supersede
-  it where they differ).
-- Last full check run (once, at the end): backend 416 passed, 96.88% coverage
-  (gate 90%); frontend 147 passed; e2e 1 passed; lint 0 errors after
-  formatting 3 files the rename touched (the 8 lint warnings are older).
+- Branch `v3-cache-load-demo`, from `main`. Not merged, not pushed, not deployed.
+- Latest code commit: `19b9da0` (Add the Charter logo). This file is committed on its own after it.
+- One stash: `stash@{0}`, "Trailer v2 WIP: screencast recorder (capture.mjs) and gitignore, untested". See "Left", step 1.
+- Last full check run, before the rename and the logo:
+  - Lint and mypy were clean (8 old lint warnings remain).
+  - Backend: 431 passed, 97.05% coverage.
+  - Frontend: 150 passed. The build and e2e (1 test) passed.
+  - Trailer lint and `alembic check` passed.
+- After the rename and the logo, only the affected tests were run. All 150 frontend tests passed; backend `tests/test_frontend_serving.py` passed (9).
+- **The full suite hasn't been run since.**
 
-## Done and verified
+## Done this round
 
-1. **Draft privacy:** the activity log hides events of drafting clubs and
-   draft requests until they are submitted (`services/activity.py`; test in
-   `tests/test_draft_privacy.py`).
-2. **Rename** to "Club Operations Platform": UI title, page titles, landing,
-   sign in and sign up, 404, README title, ARCHITECTURE.md, `pyproject.toml`,
-   `frontend/package.json`, `render.yaml` service name. Database names and the
-   repo are unchanged.
-3. **Room schedule + Redis cache:** `GET /api/rooms/{room_id}/bookings?day=`
-   returns the taken slots (start and end only) for one campus day
-   (America/Toronto). The booking form shows them for the chosen room and date.
-   Cache-aside, key `room-schedule:{room}:{day}`, 60 s TTL. Redis is optional
-   (`REDIS_URL`); a Redis error counts as a miss. Redis is in
-   docker-compose.yml, and `REDIS_URL` is documented in the README env table
-   and `.env.example`. Tests: `tests/test_room_schedule.py` (fakeredis).
-4. **Deadlock fix found by the load test:** `LimitApiConcurrency` in
-   `app/main.py` (test: `tests/test_api_concurrency_limit.py`).
-5. **seed-load:** `app/seed_load.py` and `python -m app.cli seed-load`
-   (tests: `tests/test_seed_load.py`).
-6. **k6 script:** `load/club-traffic.js`; raw summaries in `load/results/`.
+1. **Scaling work and review fixes** (ARCHITECTURE.md "Scaling on one machine", raw numbers in `load/results/`):
+   - Keyset paging for the activity log.
+   - Redis login limit: 10 attempts per IP and email, and 50 per email alone.
+   - Worker count set by `WEB_CONCURRENCY`.
+   - Pinned-CPU load scripts.
+   - Measured results: worker scaling, the cache, and a 500-way booking race.
+2. **Polish:**
+   - "Try the demo" section on the landing page.
+   - Four README screenshots, taken by `demo/capture-screenshots.mjs`.
+   - README rewritten: quick read first, then results tables, decisions and trade-offs.
+   - Lived-in `seed-demo` data: 32 clubs, 8 leads, and a treasurer who owns no club.
+3. **Rename to Charter** (`f0e2136`). Applied to:
+   - UI title, page titles and landing page (with the subtitle "Club operations for student unions").
+   - Sign-in, sign-up, 404 and the API docs title.
+   - README, ARCHITECTURE.md, the package names and the `render.yaml` services (`charter`, `charter-redis`).
+   - Databases and the repo keep their names.
+   - `docs/superpowers/plans/` and older notes keep the old name, on purpose: they're history.
+4. **Logo** (`19b9da0`). The double arch, single brand colour (`#465FFF`). Assets in `docs/brand/`:
+   - the mark
+   - the full logo, light and dark (the wordmark is Outfit Bold converted to outlines)
+   - the favicon (SVG, 32 px and 180 px PNG).
+   - Favicon: at 16 px the regular mark's gap blurs. So it's drawn on whole pixels at 16 px (strokes and gap of 2 px each) and stays clear.
+   - Where it's applied: the app header, landing page, sign-in/sign-up panel (white mark there), the favicons, and the README header (`<picture>` with a dark variant). Screenshots were recaptured.
+5. **First trailer** (`eed7be8`). The effects-heavy style, now rejected. It's still on the README as `docs/trailer.mp4` and `docs/trailer.gif`, and it shows the **old name and logo**.
+6. **GitHub audit:** none was done this session, so there's nothing to report.
 
-## Not done, or broken
+## Left, in order
 
-- **Item 5, README as a product page:** not started. The README still has
-  the old layout (only the title is renamed). It also lacks the load-test
-  table, and seed-load and the k6 commands aren't documented there yet.
-- **Item 6, demo video:** `demo/record-demo.mjs` exists but fails, and there
-  is no `docs/demo.webm`. Last error, at the second step (`fileBooking`):
-  `TimeoutError: locator.click` on `getByRole("radio", { name: /Room booking/ })`:
-  `<span class="block font-medium ...">Room booking</span> intercepts pointer events`.
-  The radio input is covered by its label. The untested next step is to click
-  `getByText("Room booking", { exact: true })`, now that the script waits for
-  the "New request" heading first. (Clicking the text before that wait was
-  ambiguous, because the club's Requests table also contains "Room booking".)
-  The script expects a freshly seeded `seed-demo` database each run, because
-  it creates requests.
-- **Docs:** ARCHITECTURE.md covers the cache, the per-day keys and the
-  deadlock fix, but has no rows yet for `seed_load.py` or the load test.
-- **Process:** the final `requesting-code-review` pass on the branch diff was
-  not run.
+1. **Trailer v2, minimal and Apple-inspired, as briefed.** What it needs:
+   - Solid near-black background, large readable screens, Inter, gentle motion, crossfades, captions top-left, 3–4 s scenes, about 35 s.
+   - The new logo on the title and end cards.
+   - Steps:
+     1. Run `git stash pop`. That restores the new `capture.mjs`, which records real interactions as 2× screencast frames plus logged cursor moves into `public/clips/`. It has never been run.
+     2. Run `demo/trailer/prepare-db.sh`, serve the app on port 8010 (command in the README "Trailer" section), then run the recorder. Fix any selectors that fail; the timing of each clip is printed.
+     3. Rewrite `demo/trailer/src/`. The current files are the old style and read `public/shots/`, which has been deleted.
+     4. Copy `docs/brand/charter-mark.svg` into `demo/trailer/public/`. The old `logo-icon.svg` there is the previous logo.
+     5. Render, then export one still per scene for review.
+     6. Regenerate the README GIF (about 10 s, 3–5 MB), replace `docs/trailer.mp4` and `docs/trailer.gif`, and update the README "Trailer" section (it still mentions the 120 BPM beat grid).
+2. Run the full check suite once, then commit.
+3. Optional cleanup: drop the local databases `club_setup_tool_trailer`, `_screens`, `_load_1m`, `_1m_run`, `_load_run` and `_demo_video`, and the stopped `club-pinned-*` containers (`docker compose -f load/docker-compose.pinned.yml down`).
 
-## Load-test numbers so far
+## Waiting on you
 
-Setup: Apple M5 (10 cores, 16 GB), macOS 26.7.3. Postgres 17.11 (Homebrew;
-CI and production use 16), Redis 8.12.0, k6 2.4.0 and the app all on the same
-machine. Python 3.13.15, one uvicorn process started like the Dockerfile
-(`uvicorn app.main:app`, no `--reload`, 1 worker).
+- **Trailer v2 review:** you asked for one still per scene before any fine-tuning.
+- **Music:** add a royalty-free track at `demo/trailer/public/music.mp3`. Render with `--props='{"music":"music.mp3"}'`.
+- **Live demo URL:** the README and the trailer's end card have placeholders until it's deployed.
 
-Dataset (seed-load, about 103 MB): 3,000 users, 1,000 clubs (every status),
-20 rooms, 50,000 bookings (Sept 2025 to Aug 2027), 10,000 funding requests,
-25,093 line items, 46,024 approvals, 229,217 events. Each run started from a
-fresh copy (`createdb -T club_setup_tool_load club_setup_tool_load_run`),
-with Redis flushed and its stats reset.
+## Fragile or surprising
 
-Traffic: `load/club-traffic.js`, 2 minutes, think time 0.5–1.5 s. Mix:
-availability checks 50% (rooms, then two room-day schedules), admin review
-20%, lead browsing 12%, finance queue 8%, booking create+submit 6%, admin
-approvals 4%. 409s (a booking clash, or an approval someone else made first)
-count as expected, not errors. Each configuration ran once, so run-to-run
-variance isn't measured.
+- **`prepare-db.sh`** briefly turns off the events table's no-edit trigger in the trailer's database only, to spread the seeded history over three weeks. It also moves request and approval times to match. Never point it at a real database.
+- **Recording needs a fresh database:** both `capture.mjs` and `demo/record-demo.mjs` file the requests they show.
+- **Role changes in the demo data:** someone who owns clubs can't have their role changed (the app refuses with a 409). The trailer uses Nadia Haddad, who owns none.
+- **Remotion:**
+  - Renders need `--timeout=120000`, because the stills are large.
+  - Remotion's bundled ffmpeg lacks the `fps` and `select` filters, so for review sheets render frames with `--frames` instead.
+  - In the old composition, a `preserve-3d` grid and a vignette drawn over the screens both greyed them. Avoid both in v2.
+- **Login limit:** the per-IP part trusts `X-Forwarded-For`, and how Render sets that header isn't verified. The per-email cap of 50 per 15 minutes is the real protection. Anyone can lock an account out for 15 minutes by spamming its email.
+- **Admission limit:** `LimitApiConcurrency` (15 = the pool's size plus overflow) prevents the pool/threadpool deadlock. Keep it in step with `app/database.py`.
+- **Production:** Render runs 1 worker on 0.1 CPU. The load numbers come from a pinned local machine, not production.
 
-| VUs | Cache | req/s | p50 | p95 | Errors | Schedule p50 / p95 | Hit rate | Writes |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100 | off | 346.1 | 2.20 ms | 31.74 ms | 0% (0 / 42,069) | 1.93 / 4.31 ms | n/a | 2,327 |
-| 100 | on | 342.9 | 2.21 ms | 33.71 ms | 0% (0 / 41,660) | 1.74 / 4.63 ms | 84.9% (10,032 / 11,820) | 2,107 |
-| 300 | off | 542.1 | 252.16 ms | 446.41 ms | 0% (0 / 66,610) | 239.05 / 377.59 ms | n/a | 3,524 |
-| 300 | on | 528.1 | 260.17 ms | 479.34 ms | 0% (0 / 64,713) | 244.57 / 400.12 ms | 86.7% (15,768 / 18,182) | 3,550 |
+## Local state at stop
 
-Honest reading: **the cache doesn't help at this scale.**
-
-- At 100 VUs the throughput is set by the virtual users and their think time,
-  not by the server. The uncached schedule query is a ~2 ms GiST index lookup,
-  about what a Redis round trip plus JSON decode costs.
-- At 300 VUs the single uvicorn process saturates at about 540 req/s. Every
-  endpoint, even `/rooms` (20 rows), has the same ~250 ms median, so the time
-  is spent queueing in the server, not doing query work, and the cache can't
-  remove it.
-- More throughput would mean more server processes, not a cache. Each process
-  has its own pool and admission limit, so check Postgres `max_connections`
-  first.
-
-The first attempt at 100 VUs deadlocked: 94% errors, 60 s timeouts. That led
-to the fix below.
-
-## Commands
-
-```sh
-# App (dev)
-uv run uvicorn app.main:app --reload              # API :8000 (port 8000 had a server already running: use another)
-cd frontend && npm run dev                        # :5173
-# Production-style: cd frontend && npm run build; then
-DATABASE_URL=... REDIS_URL=redis://localhost:6379/0 uv run uvicorn app.main:app --port 8001
-
-# Tests and checks
-make test        # backend + frontend + e2e (needs TEST_DATABASE_URL / E2E_DATABASE_URL, set by the Makefile)
-make lint
-uv run pytest -q --cov
-
-# Production-scale dataset: only into an empty database whose name contains "load"
-createdb club_setup_tool_load
-DATABASE_URL=postgresql://localhost:5432/club_setup_tool_load uv run alembic upgrade head
-DATABASE_URL=postgresql://localhost:5432/club_setup_tool_load uv run python -m app.cli seed-load   # ~35 s
-# logins: load-admin@ / load-finance@ / load-lead@example.com, password load-password
-
-# Load test (one run; repeat with REDIS_URL unset for cache off)
-dropdb --if-exists club_setup_tool_load_run && createdb -T club_setup_tool_load club_setup_tool_load_run
-redis-server --daemonize yes --save '' ; redis-cli flushall ; redis-cli config resetstat
-DATABASE_URL=postgresql://localhost:5432/club_setup_tool_load_run REDIS_URL=redis://localhost:6379/0 uv run uvicorn app.main:app --port 8001 &
-BASE_URL=http://localhost:8001 VUS=100 DURATION=2m k6 run load/club-traffic.js
-redis-cli info stats | grep keyspace_      # hit rate
-
-# Demo (broken, see above)
-createdb club_setup_tool_demo_video && DATABASE_URL=... uv run alembic upgrade head && ... seed-demo
-BASE_URL=http://localhost:8001 node demo/record-demo.mjs
-```
-
-Local databases this round created: `club_setup_tool_load` (seed-load
-source), `club_setup_tool_load_run` (a copy, recreated per run),
-`club_setup_tool_demo_video` (seed-demo, for the video). Homebrew installed
-k6 and Redis. The Redis server started this round has been shut down.
-
-## Known trade-offs (as listed in the README)
-
-- No login rate limiting.
-- No refresh-token rotation (a stolen cookie works for 14 days unless that
-  session logs out).
-- Access token in `localStorage` (XSS could read it; it expires in 30 min).
-- Simple `ILIKE` search (needs a trigram index past thousands of rows).
-- No email notifications.
-- Rooms have no admin screen (seeded by migration).
-
-## Surprising or fragile
-
-- **The API admission limit is load-bearing.** `LimitApiConcurrency` admits at
-  most `DB_CONNECTIONS` (15 = `POOL_SIZE` 5 + `MAX_OVERFLOW` 10, in
-  `app/database.py`) `/api` requests at once.
-  - Without it, FastAPI's sync dependencies (`get_db`, `get_current_user`),
-    the handler and `get_db`'s cleanup each take a separate step on one
-    40-thread pool, and a request holds its connection between steps. Under
-    load, every thread waits on the pool while the connection holders wait
-    for a thread, until the 30 s pool timeout.
-  - An async `get_db` was tried and did not fix it.
-  - It must stay a pure ASGI middleware, so the slot is freed only after
-    `get_db` returns the connection. Change the pool size and the limit
-    follows.
-- **Room-lock ordering:** booking writes lock the room row (`FOR UPDATE`)
-  before the exclusion constraint check, and a move locks the old and new
-  rooms in id order (`_lock_rooms`). Without that, racing bookings deadlock
-  in Postgres instead of getting a clean 409.
-- **Cache invalidation points** (`app/services/requests.py`):
-  - `_commit` deletes the schedule keys of the days the booking covers, after
-    the commit, for every booking write (create, edit, submit, start review,
-    approve, reject, request changes, cancel).
-  - `update_request` also deletes the keys the booking held before the edit
-    (old room and day).
-  - A booking past midnight covers two days, so two keys.
-  - Any new code path that writes a booking must go through `_commit`, or the
-    cache stays stale for up to 60 s.
-- **Tests run with the cache off:** `tests/conftest.py` sets `REDIS_URL=""`,
-  because a cache outlives the per-test rollback. Cache tests install
-  fakeredis per test.
-- **Campus days** are America/Toronto (`CAMPUS_TIME_ZONE` in
-  `services/requests.py`, also used by `seed.py` and `seed_load.py`).
-- **seed-load** bypasses the services (bulk inserts) and runs `ANALYZE`
-  afterwards. It refuses a database with users, and the CLI refuses one
-  whose name lacks `load`.
+- Stopped: the app servers on ports 8000 and 8010, the `club-pinned-*` Docker containers, and Redis on 6379. Docker Desktop itself is still open.
+- Postgres `max_connections` is back to 100 (it was raised to 200 for the load tests).
+- The scratch copy of the old code (a git worktree) has been removed.
