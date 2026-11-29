@@ -17,6 +17,10 @@ Sign in with any of these demo accounts (password `demo-password`):
 | `demo-admin@example.com` | Admin | Review clubs and requests, see the activity log |
 | `demo-finance@example.com` | Finance approver | Give funding requests their second approval |
 
+![Registering a club, booking a room and a two-step approval](docs/trailer.gif)
+
+[Watch the full 28-second trailer](docs/trailer.mp4)
+
 ## Screenshots
 
 | | |
@@ -251,6 +255,29 @@ One line each; the reasons and the rejected alternatives are in
   fine for thousands of rows; beyond that, add a trigram index.
 - **No email notifications**, and **rooms have no admin screen**: the
   migration seeds them.
+
+## Trailer
+
+The trailer is a [Remotion](https://www.remotion.dev) project in
+[`demo/trailer/`](demo/trailer/), built from stills of the real app that
+Playwright captures from a fresh demo database:
+
+```sh
+demo/trailer/prepare-db.sh                    # seed-demo, history spread over three weeks
+DATABASE_URL=postgresql://localhost:5432/club_setup_tool_trailer uv run uvicorn app.main:app --port 8010
+cd demo/trailer && npm ci
+BASE_URL=http://localhost:8010 npm run capture
+npm run render                                # out/trailer.mp4
+```
+
+`npm run render:calm` renders the calmer cut and `npm run render:gif` the
+README's GIF. Every cut lands on a **120 BPM** beat (15 frames at 30 fps), so a
+120 BPM track lines up: put it at `demo/trailer/public/music.mp3` and add
+`-- --props='{"music":"music.mp3"}'` to the render command.
+
+The trailer's database is `seed-demo` with one change: its history is spread
+over three weeks (the app stamps every event "now", so a fresh seed shows one
+minute of activity). Everything on screen is the app's real UI and data.
 
 ## Running the tests
 
