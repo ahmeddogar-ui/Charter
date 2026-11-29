@@ -1,7 +1,8 @@
 // Records docs/demo.webm: about 90 seconds of the app at a human pace.
 // A lead files a room booking and a funding request, a second club is refused
 // the same slot, an admin approves both, finance gives the funding its second
-// approval, and the activity log shows it all. See "Demo video" in README.md.
+// approval, and the activity log shows it all. The README links the shorter
+// trailer (demo/trailer/) instead; this is the full walkthrough.
 //
 //   node demo/record-demo.mjs              # app at http://localhost:8000
 //   BASE_URL=http://localhost:8001 node demo/record-demo.mjs
@@ -64,7 +65,10 @@ async function openNewRequest(page, clubName) {
 
 async function fileBooking(page, clubName, title) {
   await openNewRequest(page, clubName);
-  await page.getByRole("radio", { name: /Room booking/ }).click();
+  // The radio itself is visually hidden behind its label, so click the label
+  // as a person would, inside the form's "Type" group (the Requests table
+  // also says "Room booking").
+  await page.getByRole("group", { name: "Type" }).getByText("Room booking", { exact: true }).click();
   await type(page, page.getByLabel(/^title/i), title);
   const room = page.getByRole("combobox", { name: /^room/i });
   const roomValue = await room.locator("option", { hasText: ROOM }).getAttribute("value");
