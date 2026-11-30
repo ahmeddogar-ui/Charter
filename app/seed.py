@@ -6,12 +6,16 @@ requirements and history a real one would. Each service call commits on its
 own, so a run that fails partway leaves partial data: reseed into a fresh
 database."""
 
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.exceptions import Conflict
 from app.models import (
+    Base,
     Clubs,
     ClubStatus,
     RequestStatus,
@@ -61,7 +65,8 @@ DEMO_LEADS = [
 ]
 
 # Signed up but owns no club yet, so an admin can still change their role
-# (someone who owns clubs stays a club lead).
+# (someone who owns clubs stays a club lead). Not a shared demo login: their
+# password is random, so they are no demo account and their role can change.
 DEMO_TREASURER = ("Nadia Haddad", "nadia.haddad@example.com")
 
 _DOCUMENT_TYPES = [
@@ -129,6 +134,28 @@ def demo_data_exists(db: Session) -> bool:
     return db.query(User).filter(User.email.in_(emails)).first() is not None
 
 
+# Rooms come from their migration, so a reset keeps them.
+_KEPT_BY_RESET = {"rooms", "alembic_version"}
+
+
+def reset_demo(db: Session) -> None:
+    """Puts a demo database back as seed-demo leaves it: every table the app
+    writes is emptied, visitors' accounts and data included, then seeded again.
+    TRUNCATE is what clears the events table, whose append-only trigger guards
+    row deletes. Refuses a database without the demo accounts, so it can't
+    wipe one that isn't a demo. If seeding fails partway, running it again
+    starts over."""
+    if not demo_data_exists(db):
+        raise Conflict("No demo accounts here: reset-demo only resets a demo database")
+    tables = [
+        table.name
+        for table in Base.metadata.sorted_tables
+        if table.name not in _KEPT_BY_RESET
+    ]
+    db.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
+    seed_demo(db)
+
+
 def seed_demo(db: Session) -> None:
     admin = register_user(db, "Demo Admin", DEMO_ADMIN_EMAIL, DEMO_PASSWORD)
     # Updates this same User object, so `admin` is an admin from here on.
@@ -137,9 +164,13 @@ def seed_demo(db: Session) -> None:
         email: register_user(db, name, email, DEMO_PASSWORD)
         for name, email in DEMO_LEADS
     }
-    register_user(db, *DEMO_TREASURER, DEMO_PASSWORD)
+    register_user(db, *DEMO_TREASURER, secrets.token_urlsafe(32))
     finance = register_user(db, "Demo Finance", DEMO_FINANCE_EMAIL, DEMO_PASSWORD)
     change_role(db, admin, finance.id, UserRole.finance_approver)
+    # The shared logins, marked only now: the role change above is the seed's own.
+    for user in [admin, finance, *leads.values()]:
+        user.is_demo = True
+    db.commit()
     club_ids = {
         demo.name: _create_demo_club(db, demo, leads[demo.owner_email], admin)
         for demo in _CLUBS

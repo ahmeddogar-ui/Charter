@@ -138,6 +138,8 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(SAEnum(UserRole))
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
+    # A shared login of the public demo (seed-demo): see ensure_not_demo.
+    is_demo: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

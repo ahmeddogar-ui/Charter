@@ -2,6 +2,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.cli import main as cli_main
 from app.exceptions import Conflict
 from app.models import (
     Clubs,
@@ -10,6 +11,7 @@ from app.models import (
     Request,
     RequestStatus,
     RequestType,
+    Room,
     User,
     UserRole,
 )
@@ -19,8 +21,10 @@ from app.seed import (
     DEMO_LEAD_EMAIL,
     DEMO_LEADS,
     demo_data_exists,
+    reset_demo,
     seed_demo,
 )
+from tests.conftest import make_user
 
 
 def user_by_email(db, email):
@@ -131,3 +135,31 @@ def test_seed_books_rooms_at_toronto_local_hours(db):
     talk = db.query(Request).filter(Request.title == "Author talk").one()
     starts = talk.booked_during.lower.astimezone(ZoneInfo("America/Toronto"))
     assert (starts.hour, starts.minute) == (18, 0)
+
+
+def test_reset_demo_wipes_visitors_data_and_seeds_afresh(db):
+    seed_demo(db)
+    visitor_email = make_user(db).email
+    db.query(Clubs).first().name = "Renamed by a visitor"
+    db.commit()
+
+    reset_demo(db)
+
+    assert db.query(User).filter(User.email == visitor_email).first() is None
+    assert db.query(Clubs).filter(Clubs.name == "Renamed by a visitor").count() == 0
+    assert user_by_email(db, DEMO_ADMIN_EMAIL).is_demo
+    assert db.query(Room).count() > 0
+
+
+def test_reset_demo_refuses_a_database_without_demo_data(db):
+    make_user(db)
+
+    with pytest.raises(Conflict):
+        reset_demo(db)
+
+    assert db.query(User).count() > 0
+
+
+def test_reset_demo_command_needs_confirmation(capsys):
+    assert cli_main(["reset-demo"]) == 1
+    assert "--yes" in capsys.readouterr().err

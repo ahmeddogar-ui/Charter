@@ -2,6 +2,7 @@
 
 uv run python -m app.cli make-admin someone@example.com
 uv run python -m app.cli seed-demo
+uv run python -m app.cli reset-demo --yes   # back to a fresh demo, visitors' data wiped
 uv run python -m app.cli seed-load     # into a database named *load*
 """
 
@@ -19,6 +20,7 @@ from app.seed import (
     DEMO_LEAD_EMAIL,
     DEMO_PASSWORD,
     demo_data_exists,
+    reset_demo,
     seed_demo,
 )
 from app.seed_load import (
@@ -45,6 +47,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "seed-demo", help="create a demo admin, a demo club lead and their clubs"
     )
+    reset_demo_command = commands.add_parser(
+        "reset-demo",
+        help="wipe a demo database, visitors' data included, and seed it again",
+    )
+    reset_demo_command.add_argument(
+        "--yes", action="store_true", help="confirm: this deletes every user's data"
+    )
     commands.add_parser(
         "seed-load",
         help="generate a production-scale dataset into an empty *load* database",
@@ -55,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
         return _seed_demo()
     if args.command == "seed-load":
         return _seed_load()
+    if args.command == "reset-demo":
+        return _reset_demo(confirmed=args.yes)
     return _make_admin(args.email)
 
 
@@ -81,6 +92,24 @@ def _seed_demo() -> int:
     print(f"Admin:     {DEMO_ADMIN_EMAIL} / {DEMO_PASSWORD}")
     print(f"Finance:   {DEMO_FINANCE_EMAIL} / {DEMO_PASSWORD}")
     print(f"Club lead: {DEMO_LEAD_EMAIL} / {DEMO_PASSWORD}")
+    return 0
+
+
+def _reset_demo(confirmed: bool) -> int:
+    if not confirmed:
+        print(
+            "reset-demo deletes every user's data and seeds the demo again; "
+            "run it with --yes to confirm",
+            file=sys.stderr,
+        )
+        return 1
+    with SessionLocal() as db:
+        try:
+            reset_demo(db)
+        except Conflict as error:
+            print(error, file=sys.stderr)
+            return 1
+    print("The demo is reset")
     return 0
 
 

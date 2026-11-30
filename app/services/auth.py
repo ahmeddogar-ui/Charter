@@ -15,7 +15,7 @@ from app.core.security import (
 from app.exceptions import Conflict, Forbidden, Unauthorized
 from app.login_limit import count_login_attempt
 from app.models import RefreshToken, User, UserRole
-from app.services.users import ensure_role_change_allowed
+from app.services.users import ensure_not_demo, ensure_role_change_allowed
 
 UNIQUE_EMAIL_CONSTRAINT = "uq_users_email"
 
@@ -121,6 +121,7 @@ def make_admin(db: Session, email: str) -> User | None:
 
 
 def update_name(db: Session, user: User, name: str) -> User:
+    ensure_not_demo(user)
     user.name = name
     db.commit()
     db.refresh(user)
@@ -138,6 +139,7 @@ def change_password(
     refresh token is revoked except `keep_refresh_token`, the current session's.
     Raises Forbidden (not Unauthorized: the session itself is fine) if the
     current password is wrong."""
+    ensure_not_demo(user)
     if not verify_password(current_password, user.password_hash):
         raise Forbidden("Current password is incorrect")
     user.password_hash = hash_password(new_password)
