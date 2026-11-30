@@ -125,7 +125,7 @@ describe("new funding request", () => {
 });
 
 describe("new room booking request", () => {
-  it("shows the room's taken times on the chosen day", async () => {
+  it("shows the room's taken times on the chosen day, on the time inputs' 12-hour clock", async () => {
     serveRooms({
       "2030-01-15": [
         {
@@ -144,8 +144,9 @@ describe("new room booking request", () => {
     );
     await user.type(screen.getByLabelText(/^Date/), "2030-01-15");
 
+    // Intl puts a narrow no-break space before AM/PM, so match any space.
     expect(
-      await screen.findByText("Already booked that day: 10:00–11:30"),
+      await screen.findByText(/^Already booked that day: 10:00\sAM–11:30\sAM$/),
     ).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(/^Date/));

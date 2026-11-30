@@ -9,10 +9,11 @@ import { useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import type { RequestFormValues } from "./request-schema";
 
 const ROOM_SELECT_ID = "request-room";
+// A 12-hour clock, like the time inputs below it.
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
+  hour: "numeric",
   minute: "2-digit",
-  hourCycle: "h23",
+  hourCycle: "h12",
 });
 const SELECT_CLASS =
   "h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 aria-invalid:border-red-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
