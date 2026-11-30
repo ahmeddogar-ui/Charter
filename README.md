@@ -26,7 +26,7 @@ Sign in with any of these demo accounts (password `demo-password`):
 
 ![Registering a club, booking a room and a two-step approval](docs/trailer.gif)
 
-[Watch the full 28-second trailer](docs/trailer.mp4)
+[Watch the full 36-second trailer](docs/trailer.mp4)
 
 ## Screenshots
 
@@ -266,8 +266,9 @@ One line each; the reasons and the rejected alternatives are in
 ## Trailer
 
 The trailer is a [Remotion](https://www.remotion.dev) project in
-[`demo/trailer/`](demo/trailer/), built from stills of the real app that
-Playwright captures from a fresh demo database:
+[`demo/trailer/`](demo/trailer/). Its scenes are real interactions in the app,
+recorded with Playwright as 2x screencast frames plus the cursor's path, from
+a fresh demo database:
 
 ```sh
 demo/trailer/prepare-db.sh                    # seed-demo, history spread over three weeks
@@ -277,10 +278,9 @@ BASE_URL=http://localhost:8010 npm run capture
 npm run render                                # out/trailer.mp4
 ```
 
-`npm run render:calm` renders the calmer cut and `npm run render:gif` the
-README's GIF. Every cut lands on a **120 BPM** beat (15 frames at 30 fps), so a
-120 BPM track lines up: put it at `demo/trailer/public/music.mp3` and add
-`-- --props='{"music":"music.mp3"}'` to the render command.
+`npm run render:gif` renders the README's GIF. For music, put a track at
+`demo/trailer/public/music.mp3` and add `-- --props='{"music":"music.mp3"}'`
+to the render command.
 
 The trailer's database is `seed-demo` with one change: its history is spread
 over three weeks (the app stamps every event "now", so a fresh seed shows one

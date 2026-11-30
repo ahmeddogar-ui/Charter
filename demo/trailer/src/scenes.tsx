@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   AbsoluteFill,
   Easing,
@@ -6,474 +5,349 @@ import {
   interpolate,
   staticFile,
   useCurrentFrame,
+  useVideoConfig,
 } from "remotion";
-import { LightSweep, RoleTag } from "./effects";
-import { GRID_TILES } from "./plan";
-import { ScreenPanel } from "./ScreenPanel";
-import {
-  requireShot,
-  shotImage,
-  type ShotIndex,
-  type ShotRecord,
-} from "./shots";
-import { COLORS, fontFamily, type EnergySettings, type Role } from "./theme";
+import { cursorAt, frameAt, stillImage, type Clip } from "./clips";
+import { COLORS, fontFamily, type Role } from "./theme";
 
 const CLAMP = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
-const SMOOTH = Easing.bezier(0.16, 1, 0.3, 1);
-const WHIP_FRAMES = 5;
-const WHIP_DISTANCE = 520;
-const MAIN_PANEL_WIDTH = 1380;
-const SPLIT_PANEL_WIDTH = 820;
+const GENTLE = Easing.bezier(0.42, 0, 0.58, 1);
+const PANEL_WIDTH = 1460;
+const PANEL_TOP = 128;
+const PANEL_LEFT = (1920 - PANEL_WIDTH) / 2;
+// The clip's last frame holds this long before the scene fades out.
+const HOLD_SECONDS = 0.6;
 
-/** The camera's move around a panel: a slow push-in and orbit, a punch at the
- * click, and a whip-pan in at a section's start and out at its end. */
-const Camera = ({
-  frames,
-  energy,
-  whipIn,
-  whipOut,
-  punchAt,
-  children,
-}: {
-  readonly frames: number;
-  readonly energy: EnergySettings;
-  readonly whipIn: boolean;
-  readonly whipOut: boolean;
-  readonly punchAt: number | null;
-  readonly children: ReactNode;
-}) => {
+const Mark = ({ height }: { readonly height: number }) => (
+  <Img
+    src={staticFile("charter-mark.svg")}
+    style={{ height, width: (height * 32) / 26 }}
+  />
+);
+
+/** A line that fades in and out gently over its scene. */
+const useFade = (frames: number) => {
   const frame = useCurrentFrame();
-  const whipInOffset =
-    whipIn && energy.whip
-      ? interpolate(frame, [0, WHIP_FRAMES], [WHIP_DISTANCE, 0], {
-          ...CLAMP,
-          easing: SMOOTH,
-        })
-      : 0;
-  const whipOutOffset =
-    whipOut && energy.whip
-      ? interpolate(
-          frame,
-          [frames - WHIP_FRAMES, frames],
-          [0, -WHIP_DISTANCE],
-          CLAMP,
-        )
-      : 0;
-  const offset = whipInOffset + whipOutOffset;
-  const fade = energy.whip
-    ? 1
-    : Math.min(
-        whipIn ? interpolate(frame, [0, 4], [0, 1], CLAMP) : 1,
-        whipOut ? interpolate(frame, [frames - 4, frames], [1, 0], CLAMP) : 1,
-      );
-  const punch =
-    punchAt === null
-      ? 0
-      : interpolate(
-          frame,
-          [punchAt, punchAt + 3, punchAt + 9],
-          [0, energy.punch * 1.4, energy.punch],
-          CLAMP,
-        );
-  return (
-    <AbsoluteFill
+  return interpolate(frame, [6, 18, frames - 12, frames], [0, 1, 1, 0], CLAMP);
+};
+
+const Caption = ({
+  title,
+  subtitle,
+  frames,
+}: {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly frames: number;
+}) => (
+  <div
+    style={{
+      position: "absolute",
+      left: PANEL_LEFT,
+      top: 26,
+      fontFamily,
+      opacity: useFade(frames),
+    }}
+  >
+    <div
       style={{
-        perspective: 2200,
-        justifyContent: "center",
-        alignItems: "center",
+        fontSize: 40,
+        fontWeight: 600,
+        color: COLORS.text,
+        letterSpacing: -0.4,
       }}
     >
+      {title}
+    </div>
+    {subtitle && (
       <div
         style={{
-          translate: `${offset}px ${interpolate(frame, [0, frames], [12, -12])}px`,
-          scale: interpolate(frame, [0, frames], [0.94, 1]) + punch,
-          rotate: `y ${interpolate(frame, [0, frames], [energy.tilt, energy.tilt * 0.35])}deg`,
-          filter: `blur(${Math.abs(offset) / 22}px)`,
-          opacity: fade,
-          marginTop: -40,
+          fontSize: 26,
+          fontWeight: 400,
+          color: COLORS.secondary,
+          marginTop: 4,
         }}
       >
-        {children}
+        {subtitle}
+      </div>
+    )}
+  </div>
+);
+
+const RoleLabel = ({ role }: { readonly role: Role }) => (
+  <div
+    style={{
+      position: "absolute",
+      right: PANEL_LEFT,
+      top: PANEL_TOP - 44,
+      display: "flex",
+      alignItems: "center",
+      gap: 10,
+      fontFamily,
+      fontSize: 24,
+      color: COLORS.secondary,
+    }}
+  >
+    <div
+      style={{
+        width: 9,
+        height: 9,
+        borderRadius: 9,
+        backgroundColor: COLORS.brand,
+      }}
+    />
+    {role}
+  </div>
+);
+
+const panelStyle = {
+  position: "absolute",
+  borderRadius: 16,
+  overflow: "hidden",
+  backgroundColor: "white",
+  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.45)",
+} as const;
+
+export type Zoom = { scale: number; x: number; y: number };
+
+/** A recorded interaction: the screencast, its cursor, and at most one slow zoom. */
+export const ClipScene = ({
+  seconds,
+  name,
+  clip,
+  title,
+  subtitle,
+  role,
+  zoom,
+}: {
+  // The scene's length: inside a TransitionSeries, useVideoConfig() gives the
+  // whole video's.
+  readonly seconds: number;
+  readonly name: string;
+  readonly clip: Clip;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly role: Role;
+  readonly zoom?: Zoom;
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const durationInFrames = seconds * fps;
+  const playable = seconds - HOLD_SECONDS;
+  const speed = Math.max(1, (clip.end - clip.start) / playable);
+  const time = clip.start + (frame / fps) * speed;
+  const scale = PANEL_WIDTH / clip.viewport.width;
+  const cursor = cursorAt(clip, time);
+  const zoomProgress = zoom
+    ? interpolate(frame, [0.4 * fps, 2.9 * fps], [0, 1], {
+        ...CLAMP,
+        easing: GENTLE,
+      })
+    : 0;
+  return (
+    <AbsoluteFill style={{ backgroundColor: COLORS.background }}>
+      <Caption title={title} subtitle={subtitle} frames={durationInFrames} />
+      <RoleLabel role={role} />
+      <div
+        style={{
+          ...panelStyle,
+          left: PANEL_LEFT,
+          top: PANEL_TOP,
+          width: PANEL_WIDTH,
+          height: clip.viewport.height * scale,
+        }}
+      >
+        <div
+          style={{
+            width: clip.viewport.width,
+            height: clip.viewport.height,
+            transformOrigin: "0 0",
+            scale: String(scale),
+          }}
+        >
+          <div
+            style={{
+              position: "relative",
+              width: clip.viewport.width,
+              height: clip.viewport.height,
+              transformOrigin: zoom
+                ? `${zoom.x * clip.viewport.width}px ${zoom.y * clip.viewport.height}px`
+                : "0 0",
+              scale: String(1 + ((zoom?.scale ?? 1) - 1) * zoomProgress),
+            }}
+          >
+            <Img
+              src={frameAt(name, clip, time)}
+              style={{
+                width: clip.viewport.width,
+                height: clip.viewport.height,
+              }}
+            />
+            <svg
+              width="22"
+              height="30"
+              viewBox="0 0 22 30"
+              style={{
+                position: "absolute",
+                left: cursor.x - 2,
+                top: cursor.y - 2,
+              }}
+            >
+              <path
+                d="M2 2v22.5l5.6-5.4 3.6 8.6 3.8-1.6-3.6-8.4h7.8z"
+                fill="#111"
+                stroke="white"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        </div>
       </div>
     </AbsoluteFill>
   );
 };
 
-export const ShotScene = ({
-  record,
-  role,
-  roleChanged,
-  frames,
-  energy,
-  whipIn,
-  whipOut,
-}: {
-  readonly record: ShotRecord;
-  readonly role: Role;
-  readonly roleChanged: boolean;
-  readonly frames: number;
-  readonly energy: EnergySettings;
-  readonly whipIn: boolean;
-  readonly whipOut: boolean;
-}) => (
-  <AbsoluteFill>
-    <Camera
-      frames={frames}
-      energy={energy}
-      whipIn={whipIn}
-      whipOut={whipOut}
-      punchAt={record.click ? Math.round(frames * 0.8) : null}
-    >
-      <ScreenPanel
-        record={record}
-        frames={frames}
-        width={MAIN_PANEL_WIDTH}
-        energy={energy}
-        showCursor
-        showCallout
-      />
-    </Camera>
-    <RoleTag role={role} animate={roleChanged} style={{ left: 110, top: 56 }} />
-  </AbsoluteFill>
-);
+export type Tile = {
+  still: string;
+  label: string;
+  crop: { x: number; y: number; width: number };
+};
 
-/** The lead submits on the left; the request lands in the admin's queue on the right. */
-export const SplitScene = ({
-  left,
-  right,
-  frames,
-  energy,
+const TILE_WIDTH = 580;
+const TILE_HEIGHT = 400;
+const TILE_GAP = 40;
+
+/** Three more screens side by side, each cropped to what it shows. */
+export const ClosingRow = ({
+  seconds,
+  tiles,
+  title,
 }: {
-  readonly left: ShotRecord;
-  readonly right: ShotRecord;
-  readonly frames: number;
-  readonly energy: EnergySettings;
+  readonly seconds: number;
+  readonly tiles: Tile[];
+  readonly title: string;
 }) => {
-  const frame = useCurrentFrame();
-  const arrive = Math.round(frames * 0.45);
+  const { fps } = useVideoConfig();
+  const durationInFrames = seconds * fps;
+  const rowLeft =
+    (1920 - (tiles.length * TILE_WIDTH + (tiles.length - 1) * TILE_GAP)) / 2;
   return (
-    <AbsoluteFill style={{ perspective: 2000 }}>
-      {[
-        {
-          record: left,
-          role: "Club lead" as const,
-          x: 90,
-          rotateY: 9,
-          delay: 0,
-        },
-        {
-          record: right,
-          role: "Admin" as const,
-          x: 1010,
-          rotateY: -9,
-          delay: arrive,
-        },
-      ].map(({ record, role, x, rotateY, delay }) => (
-        <div key={record.name}>
-          <div
-            style={{
-              position: "absolute",
-              left: x,
-              top: 230,
-              rotate: `y ${rotateY}deg`,
-              translate: interpolate(frame, [0, 8], ["0px 60px", "0px 0px"], {
-                ...CLAMP,
-                easing: SMOOTH,
-              }),
-              opacity: interpolate(frame, [0, 6], [0, 1], CLAMP),
-            }}
-          >
-            <SplitPanel
-              record={record}
-              frames={frames}
-              energy={energy}
-              delay={delay}
-            />
-          </div>
-          <RoleTag role={role} animate style={{ left: x + 10, top: 150 }} />
-        </div>
-      ))}
+    <AbsoluteFill style={{ backgroundColor: COLORS.background, fontFamily }}>
       <div
         style={{
           position: "absolute",
-          left: 880,
-          top: 480,
-          width: 160,
-          height: 8,
-          borderRadius: 8,
-          background: `linear-gradient(90deg, transparent, ${COLORS.accent})`,
-          boxShadow: `0 0 24px ${COLORS.accent}`,
-          scale: `${interpolate(frame, [arrive - 6, arrive], [0, 1], CLAMP)} 1`,
-          transformOrigin: "left center",
-          opacity: interpolate(frame, [arrive + 6, arrive + 14], [1, 0], CLAMP),
-        }}
-      />
-    </AbsoluteFill>
-  );
-};
-
-// The right-hand panel waits until the request arrives, then plays its shot.
-const SplitPanel = ({
-  record,
-  frames,
-  energy,
-  delay,
-}: {
-  readonly record: ShotRecord;
-  readonly frames: number;
-  readonly energy: EnergySettings;
-  readonly delay: number;
-}) => {
-  const frame = useCurrentFrame();
-  return (
-    <div
-      style={{
-        filter: `brightness(${interpolate(frame, [delay - 4, delay], [0.55, 1], CLAMP)})`,
-      }}
-    >
-      <ScreenPanel
-        record={record}
-        frames={frames}
-        width={SPLIT_PANEL_WIDTH}
-        energy={energy}
-        showCursor={delay === 0}
-        showCallout={delay > 0}
-      />
-    </div>
-  );
-};
-
-const GRID_COLUMNS = 4;
-const TILE_WIDTH = 390;
-const TILE_HEIGHT = 228;
-const TILE_GAP = 26;
-const TILE_STAGGER = 2.4; // frames: about 80 ms
-
-/** A wall of real screens flying in from depth, one after another. */
-export const GridScene = ({
-  shots,
-  energy,
-}: {
-  readonly shots: ShotIndex;
-  readonly energy: EnergySettings;
-}) => {
-  const frame = useCurrentFrame();
-  return (
-    <AbsoluteFill
-      style={{
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-    >
-      <div
-        style={{
-          display: "grid",
-
-          gridTemplateColumns: `repeat(${GRID_COLUMNS}, ${TILE_WIDTH}px)`,
-          gap: TILE_GAP,
-          scale: interpolate(frame, [0, 60], [0.96, 1.02]),
-        }}
-      >
-        {GRID_TILES.map(({ shot, label }, index) => {
-          const start = index * TILE_STAGGER;
-          const record = requireShot(shots, shot);
-          const focus = record.focus;
-          const position = focus
-            ? `${((focus.x + focus.width / 2) / record.viewport.width) * 100}% ${((focus.y + focus.height / 2) / record.viewport.height) * 100}%`
-            : "center";
-          return (
-            <div
-              key={shot}
-              style={{
-                opacity: interpolate(frame, [start, start + 5], [0, 1], CLAMP),
-                // Each tile has its own perspective, with no shared 3D context:
-                // tiles sorted in one context went hazy once they settled.
-                transform: `perspective(1600px) translateZ(${interpolate(frame, [start, start + 12], [-900, 0], { ...CLAMP, easing: SMOOTH })}px) rotateX(${interpolate(frame, [start, start + 12], [25, 0], { ...CLAMP, easing: SMOOTH })}deg)`,
-              }}
-            >
-              <div
-                style={{
-                  position: "relative",
-                  width: TILE_WIDTH,
-                  height: TILE_HEIGHT,
-                  borderRadius: 16,
-                  overflow: "hidden",
-                  backgroundColor: "white",
-                  boxShadow: `0 0 0 2px ${COLORS.brandLight}66, 0 0 40px ${COLORS.brand}77, 0 30px 60px ${COLORS.night}`,
-                }}
-              >
-                <Img
-                  src={shotImage(shot)}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    objectPosition: position,
-                    scale: 1.25,
-                  }}
-                />
-                {energy.sweep && <LightSweep start={start + 8} duration={16} />}
-              </div>
-              <div
-                style={{
-                  fontFamily,
-                  fontWeight: 800,
-                  fontSize: 30,
-                  color: COLORS.text,
-                  marginTop: 10,
-                }}
-              >
-                {label}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </AbsoluteFill>
-  );
-};
-
-const TITLE_LETTER_STAGGER = 1.2;
-
-export const TitleScene = ({ energy }: { readonly energy: EnergySettings }) => {
-  const frame = useCurrentFrame();
-  const title = "Club Operations Platform";
-  return (
-    <AbsoluteFill
-      style={{ justifyContent: "center", alignItems: "center", fontFamily }}
-    >
-      <div
-        style={{
-          position: "relative",
-          fontWeight: 800,
-          fontSize: 136,
-          letterSpacing: -3,
+          left: rowLeft,
+          top: 180,
+          opacity: useFade(durationInFrames),
+          fontSize: 40,
+          fontWeight: 600,
           color: COLORS.text,
-          textShadow: `0 0 60px ${COLORS.brand}`,
         }}
       >
-        {[...title].map((letter, index) => {
-          const start = index * TITLE_LETTER_STAGGER;
-          return (
-            <span
-              key={index}
-              style={{
-                display: "inline-block",
-                whiteSpace: "pre",
-                opacity: interpolate(frame, [start, start + 6], [0, 1], CLAMP),
-                translate: interpolate(
-                  frame,
-                  [start, start + 12],
-                  ["0px 80px", "0px 0px"],
-                  { ...CLAMP, easing: SMOOTH },
-                ),
-                filter: `blur(${interpolate(frame, [start, start + 10], [14, 0], CLAMP)}px)`,
-              }}
-            >
-              {letter}
-            </span>
-          );
-        })}
-        {energy.sweep && (
-          // A glint across the letters themselves: the same text, clipped
-          // to a moving band of light.
+        {title}
+      </div>
+      {tiles.map(({ still, label, crop }, index) => {
+        const scale = TILE_WIDTH / crop.width;
+        return (
           <div
-            aria-hidden
+            key={still}
             style={{
               position: "absolute",
-              inset: 0,
-              color: "transparent",
-              textShadow: "none",
-              backgroundImage:
-                "linear-gradient(100deg, transparent 42%, rgba(255,255,255,0.95) 50%, transparent 58%)",
-              backgroundSize: "300% 100%",
-              backgroundPosition: `${interpolate(frame, [26, 46], [100, 0], CLAMP)}% 0%`,
-              backgroundClip: "text",
-              WebkitBackgroundClip: "text",
+              left: rowLeft + index * (TILE_WIDTH + TILE_GAP),
+              top: 290,
             }}
           >
-            {[...title].map((letter, index) => (
-              <span
-                key={index}
-                style={{ display: "inline-block", whiteSpace: "pre" }}
-              >
-                {letter}
-              </span>
-            ))}
+            <div
+              style={{
+                ...panelStyle,
+                position: "relative",
+                width: TILE_WIDTH,
+                height: TILE_HEIGHT,
+              }}
+            >
+              <Img
+                src={stillImage(still)}
+                style={{
+                  position: "absolute",
+                  width: 1440 * scale,
+                  left: -crop.x * scale,
+                  top: -crop.y * scale,
+                }}
+              />
+            </div>
+            <div
+              style={{ marginTop: 20, fontSize: 28, color: COLORS.secondary }}
+            >
+              {label}
+            </div>
           </div>
-        )}
-      </div>
-      <div
-        style={{
-          marginTop: 24,
-          fontWeight: 600,
-          fontSize: 48,
-          color: COLORS.muted,
-          opacity: interpolate(frame, [24, 34], [0, 1], CLAMP),
-          translate: interpolate(frame, [24, 36], ["0px 24px", "0px 0px"], {
-            ...CLAMP,
-            easing: SMOOTH,
-          }),
-        }}
-      >
-        Every club, request and approval in one place
-      </div>
+        );
+      })}
     </AbsoluteFill>
   );
 };
 
-export const EndScene = () => {
+/** The title and end cards: the mark, the name, and one or two lines under it. */
+export const Card = ({
+  line,
+  note,
+}: {
+  readonly line: string;
+  readonly note?: string;
+}) => {
   const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const rise = interpolate(frame, [0, 0.8 * fps], [12, 0], {
+    ...CLAMP,
+    easing: GENTLE,
+  });
+  const opacity = interpolate(frame, [0, 0.6 * fps], [0, 1], CLAMP);
   return (
     <AbsoluteFill
       style={{
+        backgroundColor: COLORS.background,
         justifyContent: "center",
         alignItems: "center",
         fontFamily,
-        gap: 26,
+        opacity,
       }}
     >
-      <Img
-        src={staticFile("logo-icon.svg")}
-        style={{
-          width: 120,
-          height: 120,
-          filter: `drop-shadow(0 0 40px ${COLORS.brand})`,
-          scale: interpolate(frame, [0, 12], [0.6, 1], {
-            ...CLAMP,
-            easing: Easing.spring({ damping: 10 }),
-          }),
-        }}
-      />
       <div
         style={{
-          fontWeight: 800,
-          fontSize: 104,
-          letterSpacing: -2,
-          color: COLORS.text,
-          textShadow: `0 0 50px ${COLORS.brand}`,
+          display: "flex",
+          alignItems: "center",
+          gap: 28,
+          translate: `0px ${rise}px`,
         }}
       >
-        Club Operations Platform
-      </div>
-      <div style={{ fontWeight: 600, fontSize: 46, color: COLORS.muted }}>
-        Run every student club from registration to approval
+        <Mark height={96} />
+        <div
+          style={{
+            fontSize: 120,
+            fontWeight: 600,
+            letterSpacing: -3,
+            color: COLORS.text,
+          }}
+        >
+          Charter
+        </div>
       </div>
       <div
         style={{
-          marginTop: 10,
-          padding: "16px 34px",
-          borderRadius: 999,
-          border: `2px solid ${COLORS.accent}`,
-          color: COLORS.accent,
-          fontWeight: 700,
-          fontSize: 34,
-          boxShadow: `0 0 30px ${COLORS.accent}55`,
-          opacity: interpolate(frame, [8, 16], [0, 1], CLAMP),
+          marginTop: 28,
+          fontSize: 40,
+          color: COLORS.secondary,
+          translate: `0px ${rise}px`,
         }}
       >
-        Live demo: link coming soon
+        {line}
       </div>
+      {note && (
+        <div style={{ marginTop: 40, fontSize: 28, color: COLORS.secondary }}>
+          {note}
+        </div>
+      )}
     </AbsoluteFill>
   );
 };

@@ -29,8 +29,7 @@
     "dev": "remotion studio",
     "capture": "node capture.mjs",
     "render": "remotion render Trailer out/trailer.mp4 --timeout=120000 --license-key=free-license",
-    "render:calm": "remotion render TrailerCalm out/trailer-calm.mp4 --timeout=120000 --license-key=free-license",
-    "render:gif": "remotion render TrailerGif out/trailer.gif --codec=gif --every-nth-frame=3 --scale=0.33 --timeout=120000 --license-key=free-license",
+    "render:gif": "remotion render TrailerGif out/trailer.gif --codec=gif --every-nth-frame=2 --scale=0.6 --timeout=120000 --license-key=free-license",
     "lint": "eslint src && tsc"
   },
   "allowScripts": {

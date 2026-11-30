@@ -1,46 +1,41 @@
 import { Composition, type CalculateMetadataFunction } from "remotion";
-import { GIF_PLAN, planFrames, TRAILER_PLAN } from "./plan";
-import { loadShotIndex } from "./shots";
+import { EMPTY_RECORDING, loadRecording } from "./clips";
+import { CROSSFADE_FRAMES, FPS } from "./theme";
 import { Trailer, TrailerGif, type TrailerProps } from "./Trailer";
 
-const withShots =
-  (frames: number): CalculateMetadataFunction<TrailerProps> =>
-  async ({ props }) => ({
-    durationInFrames: frames,
-    props: { ...props, shots: await loadShotIndex() },
-  });
+// Each total is the scenes' lengths less one crossfade between each pair.
+const TRAILER_FRAMES =
+  (2.5 + 4.5 + 4 + 3.5 + 4.5 + 4.5 + 3 + 3 + 3 + 3 + 3.5 + 3) * FPS -
+  11 * CROSSFADE_FRAMES;
+const GIF_FRAMES = (4 + 4 + 3) * FPS - 2 * CROSSFADE_FRAMES;
+
+const withRecording: CalculateMetadataFunction<TrailerProps> = async ({
+  props,
+}) => ({
+  props: { ...props, recording: await loadRecording() },
+});
 
 export const RemotionRoot = () => (
   <>
     <Composition
       id="Trailer"
       component={Trailer}
-      durationInFrames={planFrames(TRAILER_PLAN)}
-      fps={30}
+      durationInFrames={TRAILER_FRAMES}
+      fps={FPS}
       width={1920}
       height={1080}
-      defaultProps={{ energy: "high", music: "", shots: {} }}
-      calculateMetadata={withShots(planFrames(TRAILER_PLAN))}
-    />
-    <Composition
-      id="TrailerCalm"
-      component={Trailer}
-      durationInFrames={planFrames(TRAILER_PLAN)}
-      fps={30}
-      width={1920}
-      height={1080}
-      defaultProps={{ energy: "calm", music: "", shots: {} }}
-      calculateMetadata={withShots(planFrames(TRAILER_PLAN))}
+      defaultProps={{ music: "", recording: EMPTY_RECORDING }}
+      calculateMetadata={withRecording}
     />
     <Composition
       id="TrailerGif"
       component={TrailerGif}
-      durationInFrames={planFrames(GIF_PLAN)}
-      fps={30}
+      durationInFrames={GIF_FRAMES}
+      fps={FPS}
       width={1920}
       height={1080}
-      defaultProps={{ energy: "high", music: "", shots: {} }}
-      calculateMetadata={withShots(planFrames(GIF_PLAN))}
+      defaultProps={{ music: "", recording: EMPTY_RECORDING }}
+      calculateMetadata={withRecording}
     />
   </>
 );

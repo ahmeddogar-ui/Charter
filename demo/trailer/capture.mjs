@@ -1,7 +1,8 @@
-// Captures the trailer's screens from the real app: each shot is a still at
-// 2x resolution plus where its action is (the focus box and the click
-// target), written to public/shots/ with an index in public/shots/shots.json.
-// Run on a fresh database, since it files the requests it shows:
+// Records the trailer's clips from the real app: each clip is the browser's
+// screencast (JPEG frames at 2x, each with its time) plus the cursor's moves,
+// written to public/clips/<clip>/ with an index in public/clips/clips.json.
+// Static pages are saved as stills. Run on a fresh database, since it files
+// the requests it shows:
 //
 //   demo/trailer/prepare-db.sh
 //   DATABASE_URL=postgresql://localhost:5432/club_setup_tool_trailer uv run uvicorn app.main:app --port 8010
@@ -15,65 +16,119 @@ const require = createRequire(new URL("../../frontend/package.json", import.meta
 const { chromium } = require("@playwright/test");
 
 const BASE_URL = process.env.BASE_URL || "http://localhost:8000";
-const OUTPUT_DIR = fileURLToPath(new URL("./public/shots/", import.meta.url));
+const OUTPUT_DIR = fileURLToPath(new URL("./public/clips/", import.meta.url));
 const PASSWORD = "demo-password";
 const VIEWPORT = { width: 1440, height: 900 };
-const PHONE_VIEWPORT = { width: 390, height: 844 };
+const SCALE = 2;
+const CURSOR_MOVE_MS = 550;
+const TYPING_DELAY_MS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // seed-demo books DV 2074 three times five days ahead (app/seed.py).
 const BUSY_ROOM = "DV 2074";
 const BUSY_DAY = new Date(Date.now() + 5 * DAY_MS).toLocaleDateString("en-CA");
 const NEW_CLUB = "Sailing Club";
-const FUNDING_TITLE = "Regional competition travel";
+const FUNDING_TITLE = "Competition travel";
 
-const people = {
-  lead: { email: "demo-lead@example.com" },
-  admin: { email: "demo-admin@example.com" },
-  finance: { email: "demo-finance@example.com" },
-};
+const clips = {};
+const stills = {};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const now = () => Date.now() / 1000;
 
-const shots = [];
-
-async function box(locator) {
-  await locator.scrollIntoViewIfNeeded();
-  const { x, y, width, height } = await locator.boundingBox();
-  return { x, y, width, height };
-}
-
-/** Saves the screen as it is now. `focus` is what the shot zooms onto,
- * `click` what is clicked when the shot cuts (the next shot shows the result),
- * `callout` a short label that pops out near the focus. */
-async function shot(page, name, { focus, click, callout } = {}) {
-  await page.waitForLoadState("networkidle");
-  const focusBox = focus ? await box(focus) : null;
-  const clickBox = click ? await box(click) : null;
-  await page.mouse.move(0, 0); // no hover styles in the still
-  await page.screenshot({ path: `${OUTPUT_DIR}${name}.png` });
-  const viewport = page.viewportSize();
-  shots.push({ name, viewport, focus: focusBox, click: clickBox, callout: callout ?? null });
-  console.log(`shot ${name}`);
-}
-
-async function signIn(browser, person, viewport = VIEWPORT) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+async function signIn(browser, email) {
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: SCALE });
   const page = await context.newPage();
   await page.goto(`${BASE_URL}/signin`);
-  await page.getByLabel(/^email/i).fill(person.email);
+  await page.getByLabel(/^email/i).fill(email);
   await page.getByLabel(/^password/i).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign In" }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/signin"));
   await page.waitForLoadState("networkidle");
-  // Every navigation drops the injected style, so add it on each load.
-  page.on("load", () => hideToasts(page).catch(() => {}));
-  await hideToasts(page);
   return page;
 }
 
-// Toasts would cover other shots: hidden, except where a shot is about one.
-const HIDE_TOASTS = "[data-sonner-toaster] { display: none !important; }";
+// A fresh load, so no toast from an off-camera step is still showing.
+async function settle(page) {
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+}
 
-async function hideToasts(page) {
-  await page.addStyleTag({ content: HIDE_TOASTS });
+/** Records `actions` on `page` as clip `name`. The actions get helpers that
+ * move the logged cursor at a person's pace before each click or keystroke. */
+async function record(page, name, actions) {
+  const dir = `${OUTPUT_DIR}${name}/`;
+  await mkdir(dir, { recursive: true });
+  const frames = [];
+  const cursor = [];
+  const writes = [];
+  let position = { x: VIEWPORT.width * 0.62, y: VIEWPORT.height * 0.72 };
+  const cdp = await page.context().newCDPSession(page);
+  cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    const file = `${String(frames.length).padStart(4, "0")}.jpg`;
+    frames.push({ file, t: metadata.timestamp });
+    writes.push(writeFile(`${dir}${file}`, Buffer.from(data, "base64")));
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+
+  async function moveTo(locator) {
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    const target = { x: box.x + Math.min(box.width / 2, 60), y: box.y + box.height / 2 };
+    const start = now();
+    cursor.push({ t: start, ...position });
+    await sleep(CURSOR_MOVE_MS);
+    cursor.push({ t: start + CURSOR_MOVE_MS / 1000, ...target });
+    position = target;
+    await page.mouse.move(target.x, target.y);
+  }
+  const helpers = {
+    pause: (ms) => sleep(ms),
+    async click(locator) {
+      await moveTo(locator);
+      await sleep(120);
+      await page.mouse.down();
+      await page.mouse.up();
+    },
+    async type(locator, text) {
+      await helpers.click(locator);
+      await locator.pressSequentially(text, { delay: TYPING_DELAY_MS });
+    },
+    async fill(locator, value) {
+      await helpers.click(locator);
+      await locator.fill(value);
+    },
+    async select(locator, label) {
+      await moveTo(locator);
+      await locator.selectOption({ label });
+    },
+  };
+
+  await page.mouse.move(position.x, position.y);
+  await cdp.send("Page.startScreencast", {
+    format: "jpeg",
+    quality: 92,
+    maxWidth: VIEWPORT.width * SCALE,
+    maxHeight: VIEWPORT.height * SCALE,
+  });
+  await sleep(400);
+  const start = now();
+  cursor.push({ t: start, ...position });
+  await actions(helpers);
+  await page.waitForLoadState("networkidle");
+  await sleep(900);
+  const end = now();
+  await cdp.send("Page.stopScreencast");
+  await Promise.all(writes);
+  await cdp.detach();
+  clips[name] = { viewport: VIEWPORT, start, end, frames, cursor };
+  console.log(`clip ${name}: ${(end - start).toFixed(1)} s, ${frames.length} frames`);
+}
+
+async function still(page, name) {
+  await page.waitForLoadState("networkidle");
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUTPUT_DIR}${name}.png` });
+  stills[name] = { viewport: VIEWPORT };
+  console.log(`still ${name}`);
 }
 
 function requirementRow(page, label) {
@@ -86,233 +141,157 @@ async function confirmDialog(page, buttonName) {
   await dialog.waitFor({ state: "detached" });
 }
 
-async function registerClub(lead) {
-  await lead.goto(BASE_URL);
-  const newClub = lead.getByRole("link", { name: "New club" }).or(lead.getByRole("button", { name: "New club" })).first();
-  await shot(lead, "my-clubs", { focus: lead.getByRole("table"), click: newClub });
-  await newClub.click();
-
-  await lead.getByPlaceholder("e.g. Chess Club").fill(NEW_CLUB);
-  await lead.getByPlaceholder("What does your club do?").fill("Weekend sailing lessons, a racing team and regattas on the lake.");
-  const create = lead.getByRole("button", { name: "Create club" });
-  await shot(lead, "new-club-form", { focus: lead.locator("form"), click: create, callout: "Draft" });
-  await create.click();
-  await lead.getByRole("heading", { name: NEW_CLUB }).first().waitFor();
-
-  const documents = ["Constitution", "Executive list", "Budget", "Advisor form"];
-  for (const [index, label] of documents.entries()) {
-    await requirementRow(lead, label).getByRole("button", { name: "Provide link" }).click();
-    const dialog = lead.getByRole("dialog");
-    await dialog.getByPlaceholder("https://").fill(`https://drive.example.com/sailing-club/${label.toLowerCase().replace(" ", "-")}.pdf`);
-    if (index === 0) {
-      await shot(lead, "link-document", { focus: dialog, click: dialog.getByRole("button", { name: "Save link" }) });
-    }
-    await confirmDialog(lead, "Save link");
-  }
-  const submit = lead.getByRole("button", { name: "Submit for review" });
-  await shot(lead, "documents-linked", { focus: lead.getByRole("table").first(), click: submit, callout: "4 of 4 documents" });
-  await submit.click();
-  await lead.getByText("Submitted", { exact: true }).first().waitFor();
-  return lead.url();
-}
-
-async function reviewClub(admin, clubUrl) {
-  await admin.goto(clubUrl);
-  await admin.getByRole("button", { name: "Start review" }).click();
-  const constitution = requirementRow(admin, "Constitution");
-  await shot(admin, "review-requirements", {
-    focus: admin.getByRole("table").first(),
-    click: constitution.getByRole("button", { name: "Approve" }),
-    callout: "Under review",
-  });
-  await constitution.getByRole("button", { name: "Approve" }).click();
-  const dialog = admin.getByRole("dialog");
-  await dialog.getByRole("textbox").fill("Constitution is complete and signed by the advisor.");
-  await shot(admin, "approve-with-note", { focus: dialog, click: dialog.getByRole("button", { name: "Approve" }) });
-  await confirmDialog(admin, "Approve");
-  for (const label of ["Executive list", "Budget", "Advisor form", "Bank account setup", "Executive onboarding"]) {
-    await requirementRow(admin, label).getByRole("button", { name: "Approve" }).click();
-    await confirmDialog(admin, "Approve");
-  }
-  const approveClub = admin.getByRole("button", { name: "Approve club" });
-  await shot(admin, "requirements-approved", { focus: admin.getByRole("table").first(), click: approveClub, callout: "6 of 6 approved" });
-  await approveClub.click();
-  await admin.getByText("Approved", { exact: true }).first().waitFor();
-  await shot(admin, "club-approved", { focus: admin.getByText("Approved", { exact: true }).first(), callout: "Approved" });
-}
-
-async function discuss(lead, admin, clubUrl) {
-  await lead.goto(clubUrl);
-  const comments = lead.getByRole("region", { name: "Comments" }).or(lead.getByLabel("Comments")).first();
-  await lead.getByPlaceholder("Write a comment").fill("Thanks! Can we book a room for our first meeting next week?");
-  const post = lead.getByRole("button", { name: "Post comment" });
-  await shot(lead, "lead-comment", { focus: post.locator("xpath=ancestor::div[contains(@class,'rounded')][1]"), click: post });
-  await post.click();
-  await comments.getByText("Can we book a room").waitFor();
-
-  await admin.goto(clubUrl);
-  await admin.getByPlaceholder("Write a comment").fill("Yes, you're approved: file a room booking from the Requests tab.");
-  await admin.getByRole("button", { name: "Post comment" }).click();
-  await admin.getByText("file a room booking").waitFor();
-  await shot(admin, "admin-reply", { focus: admin.getByText("file a room booking").locator("xpath=ancestor::div[contains(@class,'rounded')][1]"), callout: "New reply" });
-}
-
-async function openNewRequest(lead, clubName) {
-  await lead.goto(BASE_URL);
-  await lead.getByRole("link", { name: clubName }).first().click();
-  await lead.getByRole("tab", { name: "Requests" }).click();
-  await lead.getByRole("button", { name: "New request" }).click();
-  await lead.getByRole("heading", { name: "New request" }).waitFor();
-}
-
-async function bookRoom(lead) {
-  await openNewRequest(lead, "Robotics Club");
-  const roomBooking = lead.getByRole("group", { name: "Type" }).getByText("Room booking", { exact: true });
-  await shot(lead, "request-type", { focus: lead.getByRole("group", { name: "Type" }), click: roomBooking });
-  await roomBooking.click();
-  await lead.getByLabel(/^title/i).fill("Robot build night");
-  const room = lead.getByRole("combobox", { name: /^room/i });
-  await room.selectOption(await room.locator("option", { hasText: BUSY_ROOM }).getAttribute("value"));
-  await lead.getByLabel(/^date/i).fill(BUSY_DAY);
-  await lead.getByRole("heading", { name: "New request" }).click(); // no text selection in the still
-  const taken = lead.getByText(/^Already booked that day/);
-  await taken.waitFor();
-  await shot(lead, "taken-times", { focus: taken, callout: "3 bookings that day" });
-  await lead.getByLabel(/^start time/i).fill("12:00");
-  await lead.getByLabel(/^end time/i).fill("14:00");
-  await lead.getByRole("heading", { name: "New request" }).click();
-  const save = lead.getByRole("button", { name: "Save draft" });
-  await shot(lead, "booking-times", { focus: lead.getByLabel(/^start time/i).locator("xpath=ancestor::div[3]"), click: save });
-  await save.click();
-  await lead.getByRole("heading", { name: "Robot build night" }).waitFor();
-}
-
-async function requestFunding(lead) {
-  await openNewRequest(lead, "Robotics Club");
-  await lead.getByLabel(/^title/i).fill(FUNDING_TITLE);
-  const items = [
-    ["Bus to Waterloo", "450.00"],
-    ["Competition entry", "200.00"],
-    ["Team hotel, two nights", "680.00"],
-  ];
-  const addItem = lead.getByRole("button", { name: "Add line item" });
-  const total = lead.getByText("Total", { exact: false }).locator("xpath=ancestor::div[2]");
-  for (const [index, [description, amount]] of items.entries()) {
-    if (index > 0) await addItem.click();
-    await lead.getByLabel("Description").nth(index).fill(description);
-    await lead.getByLabel(/^amount/i).nth(index).fill(amount);
-    if (index === 0) await shot(lead, "funding-first-item", { focus: total, click: addItem });
-  }
-  await lead.getByRole("heading", { name: "New request" }).click();
-  const save = lead.getByRole("button", { name: "Save draft" });
-  await shot(lead, "funding-total", { focus: total, click: save, callout: "$1,330.00" });
-  await save.click();
-  await lead.getByRole("heading", { name: FUNDING_TITLE }).waitFor();
-  const submit = lead.getByRole("button", { name: "Submit for review" });
-  await shot(lead, "funding-submit", { focus: submit, click: submit, callout: "Submitted" });
-  await submit.click();
-  await lead.getByText("Submitted", { exact: true }).first().waitFor();
-}
-
-async function approveInSteps(admin, finance) {
-  await admin.goto(`${BASE_URL}/review`);
-  const row = admin.getByRole("link", { name: FUNDING_TITLE });
-  await shot(admin, "queue-new-request", { focus: row.locator("xpath=ancestor::tr"), click: row, callout: "Waiting for you" });
-  await row.click();
-  await admin.getByRole("button", { name: "Start review" }).click();
-  const approve = admin.getByRole("button", { name: "Approve", exact: true });
-  await shot(admin, "request-decisions", { focus: approve.locator("xpath=.."), click: approve });
-  await approve.click();
-  await confirmDialog(admin, "Approve");
-
-  await finance.goto(`${BASE_URL}/review`);
-  await finance.getByRole("link", { name: FUNDING_TITLE }).click();
-  await finance.getByRole("heading", { name: FUNDING_TITLE }).waitFor();
-  const steps = finance.getByLabel("Approval steps");
-  const financeApprove = finance.getByRole("button", { name: "Approve", exact: true });
-  await shot(finance, "finance-step", { focus: steps, click: financeApprove, callout: "Step 2 of 2" });
-  await financeApprove.click();
-  await confirmDialog(finance, "Approve");
-  await finance.getByText("Approved", { exact: true }).first().waitFor();
-  await shot(finance, "request-approved", { focus: steps, callout: "Approved" });
-}
-
-async function seeEverything(admin) {
-  await admin.goto(BASE_URL);
-  const exportButton = admin.getByRole("button", { name: "Export CSV" });
-  await shot(admin, "status-counts", { focus: admin.getByLabel("Clubs by status"), callout: "9 approved" });
-  await shot(admin, "export-csv", { focus: exportButton, click: exportButton });
-  await admin.evaluate(() => document.querySelectorAll("style").forEach((style) => {
-    if (style.textContent.includes("data-sonner-toaster")) style.remove();
-  }));
-  const download = admin.waitForEvent("download");
-  await exportButton.click();
-  await download;
-  const toast = admin.locator("[data-sonner-toast]").first();
-  await toast.waitFor();
-  await shot(admin, "export-done", { focus: toast, callout: "clubs.csv" });
-  await hideToasts(admin);
-
-  await admin.goto(`${BASE_URL}/activity`);
-  const clubButton = admin.getByRole("button", { name: "Robotics Club" }).first();
-  await shot(admin, "activity-log", { focus: admin.getByRole("table"), click: clubButton });
-  await clubButton.click();
-  const chip = admin.getByText("Club: Robotics Club");
-  await chip.waitFor();
-  await shot(admin, "activity-filtered", { focus: chip.locator("xpath=ancestor::div[2]"), callout: "Robotics Club" });
-
-  await admin.goto(`${BASE_URL}/users`);
-  const role = admin.getByLabel("Role for Nadia Haddad");
-  await shot(admin, "users", { focus: role.locator("xpath=ancestor::tr"), click: role });
-  const changed = admin.waitForResponse((response) => response.url().includes("/role") && response.ok());
-  await role.selectOption({ label: "Finance approver" });
-  await changed;
-  await shot(admin, "role-changed", { focus: role.locator("xpath=ancestor::tr"), callout: "Finance approver" });
-}
-
-async function gridTiles(browser, admin) {
-  await admin.goto(`${BASE_URL}/review`);
-  await shot(admin, "review-queue", { focus: admin.getByRole("table").first() });
-
-  await admin.getByRole("link", { name: "Pitch night catering" }).click();
-  await admin.getByRole("button", { name: "Start review" }).click();
-  await admin.getByRole("button", { name: "Request changes" }).click();
-  const dialog = admin.getByRole("dialog");
-  await dialog.getByRole("textbox").fill("Please add the caterer's quote for 80 people.");
-  await shot(admin, "request-changes", { focus: dialog });
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-
-  const history = admin.getByText("History", { exact: true }).locator("xpath=ancestor::div[contains(@class,'rounded')][1]");
-  await shot(admin, "request-history", { focus: history });
-
-  await admin.goto(BASE_URL);
-  await admin.getByRole("button", { name: "Toggle theme" }).click();
-  await admin.getByRole("table").waitFor();
-  await shot(admin, "dark-mode", { focus: admin.getByRole("table") });
-  await admin.getByRole("button", { name: "Toggle theme" }).click();
-
-  const phone = await signIn(browser, people.admin, PHONE_VIEWPORT);
-  await phone.goto(`${BASE_URL}/review`);
-  await shot(phone, "phone", { focus: phone.getByRole("table").first() });
+async function openNewRequest(page, clubName) {
+  await page.goto(BASE_URL);
+  await page.getByRole("link", { name: clubName }).first().click();
+  await page.getByRole("tab", { name: "Requests" }).click();
+  await page.getByRole("button", { name: "New request" }).click();
+  await page.getByRole("heading", { name: "New request" }).waitFor();
+  await page.waitForLoadState("networkidle");
 }
 
 await rm(OUTPUT_DIR, { recursive: true, force: true });
 await mkdir(OUTPUT_DIR, { recursive: true });
 const browser = await chromium.launch();
 try {
-  const lead = await signIn(browser, people.lead);
-  const admin = await signIn(browser, people.admin);
-  const finance = await signIn(browser, people.finance);
-  const clubUrl = await registerClub(lead);
-  await reviewClub(admin, clubUrl);
-  await discuss(lead, admin, clubUrl);
-  await bookRoom(lead);
-  await requestFunding(lead);
-  await approveInSteps(admin, finance);
-  await seeEverything(admin);
-  await gridTiles(browser, admin);
+  const lead = await signIn(browser, "demo-lead@example.com");
+  const admin = await signIn(browser, "demo-admin@example.com");
+  const finance = await signIn(browser, "demo-finance@example.com");
+
+  // Register a club.
+  await lead.goto(BASE_URL);
+  await lead.waitForLoadState("networkidle");
+  await record(lead, "register", async ({ click, type, pause }) => {
+    await click(lead.getByRole("button", { name: "New club" }).or(lead.getByRole("link", { name: "New club" })).first());
+    await lead.getByPlaceholder("e.g. Chess Club").waitFor();
+    await pause(300);
+    await type(lead.getByPlaceholder("e.g. Chess Club"), NEW_CLUB);
+    await type(lead.getByPlaceholder("What does your club do?"), "Sailing lessons and regattas on the lake.");
+    await click(lead.getByRole("button", { name: "Create club" }));
+    await lead.getByRole("heading", { name: NEW_CLUB }).first().waitFor();
+  });
+  const clubUrl = lead.url();
+  for (const label of ["Constitution", "Executive list", "Budget", "Advisor form"]) {
+    await requirementRow(lead, label).getByRole("button", { name: "Provide link" }).click();
+    await lead.getByRole("dialog").getByPlaceholder("https://").fill(`https://drive.example.com/sailing-club/${label.toLowerCase().replace(" ", "-")}.pdf`);
+    await confirmDialog(lead, "Save link");
+  }
+  await lead.getByRole("button", { name: "Submit for review" }).click();
+  await lead.getByText("Submitted", { exact: true }).first().waitFor();
+
+  // Review and approve the club: all but the last requirement approved off camera.
+  await admin.goto(clubUrl);
+  await admin.getByRole("button", { name: "Start review" }).click();
+  for (const label of ["Constitution", "Executive list", "Budget", "Advisor form", "Bank account setup"]) {
+    await requirementRow(admin, label).getByRole("button", { name: "Approve" }).click();
+    await confirmDialog(admin, "Approve");
+  }
+  await settle(admin);
+  await record(admin, "review", async ({ click, type }) => {
+    await click(requirementRow(admin, "Executive onboarding").getByRole("button", { name: "Approve" }));
+    const dialog = admin.getByRole("dialog");
+    await type(dialog.getByRole("textbox"), "Onboarding done.");
+    await click(dialog.getByRole("button", { name: "Approve" }));
+    await dialog.waitFor({ state: "detached" });
+    await click(admin.getByRole("button", { name: "Approve club" }));
+    await admin.getByRole("button", { name: "Approve club" }).waitFor({ state: "detached" });
+  });
+
+  // Discuss with admins: the admin's welcome is posted off camera.
+  await admin.getByPlaceholder("Write a comment").fill("Approved, welcome! Ask here if you need anything for your first event.");
+  await admin.getByRole("button", { name: "Post comment" }).click();
+  await admin.getByText("Approved, welcome!").waitFor();
+  await lead.goto(clubUrl);
+  await lead.getByText("Approved, welcome!").waitFor();
+  await lead.getByRole("button", { name: "Post comment" }).scrollIntoViewIfNeeded();
+  await lead.evaluate(() => window.scrollBy(0, 200));
+  await sleep(300);
+  await record(lead, "discuss", async ({ click, type }) => {
+    await type(lead.getByPlaceholder("Write a comment"), "Thanks! We'll book a room for our first meeting.");
+    await click(lead.getByRole("button", { name: "Post comment" }));
+    await lead.getByText("for our first meeting").first().waitFor();
+  });
+
+  // Book a room.
+  await openNewRequest(lead, "Robotics Club");
+  const room = lead.getByRole("combobox", { name: /^room/i });
+  await record(lead, "book", async ({ click, type, select, fill }) => {
+    await click(lead.getByRole("group", { name: "Type" }).getByText("Room booking", { exact: true }));
+    await type(lead.getByLabel(/^title/i), "Robot build night");
+    const label = (await room.locator("option", { hasText: BUSY_ROOM }).textContent()).trim();
+    await select(room, label);
+    await fill(lead.getByLabel(/^date/i), BUSY_DAY);
+    await lead.getByText(/^Already booked that day/).waitFor();
+    await fill(lead.getByLabel(/^start time/i), "12:00");
+    await fill(lead.getByLabel(/^end time/i), "14:00");
+  });
+
+  // Request funding.
+  await openNewRequest(lead, "Robotics Club");
+  await lead.getByLabel(/^title/i).fill(FUNDING_TITLE);
+  await record(lead, "funding", async ({ click, type }) => {
+    await type(lead.getByLabel("Description").nth(0), "Bus to Waterloo");
+    await type(lead.getByLabel(/^amount/i).nth(0), "450");
+    await click(lead.getByRole("button", { name: "Add line item" }));
+    await type(lead.getByLabel("Description").nth(1), "Competition entry");
+    await type(lead.getByLabel(/^amount/i).nth(1), "200");
+  });
+  await lead.getByRole("button", { name: "Save draft" }).click();
+  await lead.getByRole("heading", { name: FUNDING_TITLE }).waitFor();
+  await lead.getByRole("button", { name: "Submit for review" }).click();
+  await lead.getByText("Submitted", { exact: true }).first().waitFor();
+
+  // Two-step approval: the admin, then finance.
+  await admin.goto(`${BASE_URL}/review`);
+  await admin.getByRole("link", { name: FUNDING_TITLE }).click();
+  await admin.getByRole("button", { name: "Start review" }).click();
+  await admin.getByText("In review", { exact: true }).first().waitFor();
+  await settle(admin);
+  await record(admin, "admin-approve", async ({ click }) => {
+    await click(admin.getByRole("button", { name: "Approve", exact: true }));
+    await click(admin.getByRole("dialog").getByRole("button", { name: "Approve" }));
+    await admin.getByText("Approved by Demo Admin").waitFor();
+  });
+  await finance.goto(`${BASE_URL}/review`);
+  await finance.getByRole("link", { name: FUNDING_TITLE }).click();
+  await finance.getByRole("heading", { name: FUNDING_TITLE }).waitFor();
+  await finance.waitForLoadState("networkidle");
+  await record(finance, "finance-approve", async ({ click }) => {
+    await click(finance.getByRole("button", { name: "Approve", exact: true }));
+    await click(finance.getByRole("dialog").getByRole("button", { name: "Approve" }));
+    await finance.getByText("Approved by Demo Finance").waitFor();
+  });
+
+  // Oversight.
+  await admin.goto(BASE_URL);
+  await admin.waitForLoadState("networkidle");
+  await record(admin, "clubs", async ({ click, pause }) => {
+    await pause(600);
+    await click(admin.getByRole("button", { name: "Approved", exact: true }).first());
+    await pause(500);
+  });
+  await admin.goto(`${BASE_URL}/activity`);
+  await admin.waitForLoadState("networkidle");
+  await record(admin, "activity", async ({ click }) => {
+    await click(admin.getByRole("button", { name: "Robotics Club" }).first());
+    await admin.getByText("Club: Robotics Club").waitFor();
+  });
+
+  // The closing screens.
+  await admin.goto(`${BASE_URL}/users`);
+  await still(admin, "users");
+  await admin.goto(BASE_URL);
+  const download = admin.waitForEvent("download");
+  await admin.getByRole("button", { name: "Export CSV" }).click();
+  await download;
+  await admin.getByText("Export downloaded").waitFor();
+  await still(admin, "export");
+  await settle(admin);
+  await admin.getByRole("button", { name: "Toggle theme" }).click();
+  await sleep(400);
+  await still(admin, "dark-mode");
 } finally {
   await browser.close();
 }
-await writeFile(`${OUTPUT_DIR}shots.json`, `${JSON.stringify(shots, null, 2)}\n`);
-console.log(`Saved ${shots.length} shots to demo/trailer/public/shots/`);
+await writeFile(`${OUTPUT_DIR}clips.json`, `${JSON.stringify({ clips, stills }, null, 2)}\n`);
+console.log(`Saved ${Object.keys(clips).length} clips and ${Object.keys(stills).length} stills to demo/trailer/public/clips/`);

@@ -9,5 +9,5 @@ out
 # Installed by `npx remotion skills add` (see skills-lock.json).
 .agents
 .claude
-# Captured by capture.mjs.
-public/shots
+# Recorded by capture.mjs.
+public/clips
