@@ -145,9 +145,7 @@ describe("list loading states", () => {
     serveNoAwaitingRequests();
     renderApp("/review", { signedInAs: ADMIN });
 
-    await waitFor(() =>
-      expect(document.title).toBe("Review queue · Charter"),
-    );
+    await waitFor(() => expect(document.title).toBe("Review queue · Charter"));
   });
 });
 
