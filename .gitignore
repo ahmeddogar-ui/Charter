@@ -228,3 +228,9 @@ UI.md
 
 # macOS Finder metadata
 .DS_Store
+
+# Claude Code: only CLAUDE.md, HANDOFF.md and plans/ are shared
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/worktrees/
+.superpowers/

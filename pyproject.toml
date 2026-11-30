@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Charter: club operations for student unions (FastAPI + React)"
 readme = "README.md"
 authors = [
-    { name = "ahmeddogar-ui", email = "azrael.dogar@gmail.com" }
+    { name = "ahmeddogar-ui" }
 ]
 requires-python = ">=3.13"
 dependencies = [

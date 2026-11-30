@@ -39,7 +39,13 @@
    - README GIF: `docs/trailer.gif` (10 s, 3.2 MB).
    - Uses the new logo and the Charter name.
    - The first, effects-heavy trailer was replaced.
-6. **GitHub audit:** none was done this session, so there's nothing to report.
+6. **GitHub audit** (latest round): a fresh-eyes review agent read only the README, its images and the file tree; its findings were acted on.
+   - The README now follows the requested structure. Results moved to `docs/performance.md`; local setup to `docs/development.md`; deployment and environment variables to `docs/deployment.md`; screenshots and trailer to `demo/README.md`.
+   - Agent files moved out of the root into `.claude/`: `CLAUDE.md`, this `HANDOFF.md` and `plans/`.
+   - Added a root MIT LICENSE, and credited TailAdmin.
+   - Removed uncited load results and the stale `demo/record-demo.mjs`.
+   - The GIF now ends on the finance approval.
+   - Added `docs/brand/social-preview.png`.
 
 ## Left, in order
 
