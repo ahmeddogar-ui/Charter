@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select
 from sqlalchemy.orm import Query, Session
 
+from app.club_transitions import attempt_transition
 from app.exceptions import Conflict, Forbidden, NotFound
 from app.listing import contains
 from app.models import (
@@ -20,7 +21,6 @@ from app.models import (
     User,
     UserRole,
 )
-from app.transitions import attempt_transition
 
 EDITABLE_STATUSES = (ClubStatus.drafting, ClubStatus.changes_requested)
 

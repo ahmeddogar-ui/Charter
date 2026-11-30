@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from app.club_transitions import attempt_transition
 from app.exceptions import Conflict, Forbidden
 from app.models import (
     Clubs,
@@ -13,7 +14,6 @@ from app.models import (
     User,
     UserRole,
 )
-from app.transitions import attempt_transition
 from tests.conftest import (
     approve_all_requirements,
     create_club,

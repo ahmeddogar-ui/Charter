@@ -26,7 +26,7 @@ setups.
 | `cache.py` | The optional Redis cache: JSON get/set/delete, a no-op without `REDIS_URL`, a logged miss when Redis fails. Holds the app's one Redis client |
 | `login_limit.py` | Login rate limiting: Redis counters per client IP and email and per email alone, shared by every worker process |
 | `listing.py` | What every paged list shares: `Page`, `paginate` (items + count) and `contains` (escaped `ILIKE`) |
-| `transitions.py` | The club state machine: which status changes are allowed, by whom, and their guards |
+| `club_transitions.py` | The club state machine: which status changes are allowed, by whom, and their guards |
 | `models.py` | SQLAlchemy tables, enums and constraints |
 | `schemas.py` | Request/response shapes and every input limit (named constants) |
 | `exceptions.py` | `NotFound`, `Forbidden`, `Conflict`, `Unauthorized`, raised by services |
@@ -144,7 +144,7 @@ formula.
 ### Requests
 
 Once a club is approved, its lead can file requests: funding and room
-bookings so far. Club registration stays its own workflow (`transitions.py`),
+bookings so far. Club registration stays its own workflow (`club_transitions.py`),
 because it creates the club; requests are one generic engine.
 
 - **Types are data.** `request_types.py` gives each type its form fields (a
