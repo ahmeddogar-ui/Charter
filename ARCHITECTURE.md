@@ -427,7 +427,7 @@ The `Dockerfile` builds the frontend in a Node stage, then copies
 `frontend/dist` into a Python image that runs `alembic upgrade head` and
 uvicorn. `render.yaml` deploys that image as one Render web service and a
 free Render Key Value (Redis) instance for the cache and the login limit; the
-database is Neon Postgres. See the README for the steps.
+database is Neon Postgres. See [docs/deployment.md](docs/deployment.md) for the steps.
 
 ## Scaling on one machine
 
@@ -475,7 +475,9 @@ process can't (the GIL).
 
 The first load tests ran the app, Postgres, Redis and k6 on one laptop's
 shared cores: identical runs differed by about 30%, and adding workers mostly
-moved CPU from one tier to another. The measurements below (raw results in `load/results/pinned/`) use
+moved CPU from one tier to another (`load/results/w*-vu*.txt`, with `top`
+snapshots in the matching `.top.txt`). The measurements below (raw results in
+`load/results/pinned/`) use
 `load/docker-compose.pinned.yml` instead: each tier on its own vCPUs in the
 Docker VM (app 0–3, Redis 4, Postgres 5–7, k6 8–9), the generated dataset
 copied fresh for every run, and a fixed arrival rate (`RATE`), so a slow
