@@ -198,7 +198,8 @@ export const Trailer = ({ music, recording }: TrailerProps) => {
   );
 };
 
-// The README's GIF: registering a club, booking a room, the admin's approval.
+// The README's GIF: registering a club, booking a room, and the funding
+// request's final approval, so it ends on the result.
 export const TrailerGif = ({ recording }: TrailerProps) => {
   const clip = (name: string) => requireClip(recording, name);
   return (
@@ -235,11 +236,11 @@ export const TrailerGif = ({ recording }: TrailerProps) => {
       >
         <ClipScene
           seconds={3}
-          name="admin-approve"
-          clip={clip("admin-approve")}
-          role="Admin"
+          name="finance-approve"
+          clip={clip("finance-approve")}
+          role="Finance"
           title="Two-step approval"
-          subtitle="The admin approves first."
+          subtitle="After the admin, finance gives the final approval."
         />
       </TransitionSeries.Sequence>
     </TransitionSeries>

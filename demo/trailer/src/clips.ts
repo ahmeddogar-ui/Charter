@@ -22,7 +22,7 @@ export async function loadRecording(): Promise<Recording> {
   const response = await fetch(staticFile("clips/clips.json"));
   if (!response.ok) {
     throw new Error(
-      `No recorded clips (${response.status}): run capture.mjs first, see the README`,
+      `No recorded clips (${response.status}): run capture.mjs first, see demo/README.md`,
     );
   }
   return response.json();
