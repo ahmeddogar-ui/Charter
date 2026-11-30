@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#try-it">Live demo</a> ·
   <a href="docs/trailer.mp4">Watch the trailer</a> ·
-  <a href="https://github.com/ahmeddogar-ui/CLUB_SETUP_TOOL/actions/workflows/ci.yml"><img src="https://github.com/ahmeddogar-ui/CLUB_SETUP_TOOL/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" align="center"></a>
+  <a href="https://github.com/ahmeddogar-ui/charter/actions/workflows/ci.yml"><img src="https://github.com/ahmeddogar-ui/charter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" align="center"></a>
 </p>
 
 ![Charter: registering a club, booking a room and a two-step funding approval](docs/trailer.gif)
