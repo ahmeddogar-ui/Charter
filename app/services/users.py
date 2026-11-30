@@ -27,6 +27,18 @@ def list_users(
     return paginate(query.order_by(func.lower(User.name), User.id), limit, offset)
 
 
+DEMO_REFUSAL = (
+    "Demo accounts can't be changed. Sign up to try this with your own account."
+)
+
+
+def ensure_not_demo(user: User) -> None:
+    """The demo logins are shared by every visitor, so their name, password
+    and role stay as seeded."""
+    if user.is_demo:
+        raise Forbidden(DEMO_REFUSAL)
+
+
 def ensure_role_change_allowed(db: Session, user: User, role: UserRole) -> None:
     """A lead's clubs can only ever be submitted by a club lead, so a lead who
     owns clubs keeps the role. Shared with the make-admin command."""
@@ -54,6 +66,7 @@ def change_role(db: Session, admin: User, user_id: int, role: UserRole) -> User:
     user = locked.get(user_id)
     if user is None:
         raise NotFound("User not found")
+    ensure_not_demo(user)
     if locked[admin.id].role != UserRole.admin:
         raise Forbidden("You are no longer an admin")
     if user.id == admin.id:

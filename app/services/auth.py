@@ -13,8 +13,9 @@ from app.core.security import (
     verify_password,
 )
 from app.exceptions import Conflict, Forbidden, Unauthorized
+from app.login_limit import count_login_attempt
 from app.models import RefreshToken, User, UserRole
-from app.services.users import ensure_role_change_allowed
+from app.services.users import ensure_not_demo, ensure_role_change_allowed
 
 UNIQUE_EMAIL_CONSTRAINT = "uq_users_email"
 
@@ -57,8 +58,10 @@ def _verify_credentials(db: Session, email: str, password: str) -> User:
     return user
 
 
-def log_in(db: Session, email: str, password: str) -> tuple[str, str]:
-    """Returns (access token, refresh token), or raises Unauthorized."""
+def log_in(db: Session, email: str, password: str, client_ip: str) -> tuple[str, str]:
+    """Returns (access token, refresh token), or raises Unauthorized, or
+    TooManyRequests once this client has tried this email too often."""
+    count_login_attempt(client_ip, normalize_email(email))
     user = _verify_credentials(db, email, password)
     refresh_token = new_refresh_token()
     db.add(
@@ -118,6 +121,7 @@ def make_admin(db: Session, email: str) -> User | None:
 
 
 def update_name(db: Session, user: User, name: str) -> User:
+    ensure_not_demo(user)
     user.name = name
     db.commit()
     db.refresh(user)
@@ -135,6 +139,7 @@ def change_password(
     refresh token is revoked except `keep_refresh_token`, the current session's.
     Raises Forbidden (not Unauthorized: the session itself is fine) if the
     current password is wrong."""
+    ensure_not_demo(user)
     if not verify_password(current_password, user.password_hash):
         raise Forbidden("Current password is incorrect")
     user.password_hash = hash_password(new_password)

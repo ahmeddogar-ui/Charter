@@ -6,7 +6,18 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
+# SQLAlchemy's defaults, named because main.py admits one API request per
+# connection (limit_api_concurrency).
+POOL_SIZE = 5
+MAX_OVERFLOW = 10
+DB_CONNECTIONS = POOL_SIZE + MAX_OVERFLOW
+
+engine = create_engine(
+    settings.DATABASE_URL,
+    pool_pre_ping=True,
+    pool_size=POOL_SIZE,
+    max_overflow=MAX_OVERFLOW,
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

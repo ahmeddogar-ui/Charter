@@ -1,0 +1,23 @@
+workers=1 rate=120 req/s=412.72412/s p95=4.44ms failed=0.00% dropped=0
+workers=1 rate=160 req/s=553.954025/s p95=8.29ms failed=0.00% dropped=0
+workers=1 rate=200 req/s=689.459363/s p95=17.81ms failed=0.00% dropped=0
+workers=1 rate=240 req/s=736.408617/s p95=1660ms failed=0.00% dropped=775
+workers=1: rate 240 not sustained
+workers=2 rate=240 req/s=830.351495/s p95=7.94ms failed=0.00% dropped=0
+workers=2 rate=300 req/s=1036.737555/s p95=30.91ms failed=0.00% dropped=0
+workers=2 rate=360 req/s=937.572053/s p95=3580ms failed=0.00% dropped=3042
+workers=2: rate 360 not sustained
+workers=4 rate=360 req/s=1244.663738/s p95=46.15ms failed=0.00% dropped=0
+workers=4 rate=400 req/s=1354.858875/s p95=543.27ms failed=0.00% dropped=0
+workers=4: rate 400 not sustained
+workers=1 rate=120 req/s=415.824911/s p95=3.96ms failed=0.00% dropped=0
+workers=1 rate=160 req/s=551.144301/s p95=4.84ms failed=0.00% dropped=0
+workers=1 rate=200 req/s=690.575138/s p95=14.46ms failed=0.00% dropped=0
+workers=1 rate=240 req/s=735.55203/s p95=1640ms failed=0.00% dropped=802
+workers=1: rate 240 not sustained
+workers=2 rate=240 req/s=829.88063/s p95=6.73ms failed=0.00% dropped=0
+workers=2 rate=300 req/s=999.694525/s p95=667.92ms failed=0.00% dropped=58
+workers=2: rate 300 not sustained
+workers=4 rate=360 req/s=1241.611083/s p95=47.67ms failed=0.00% dropped=0
+workers=4 rate=400 req/s=1380.532362/s p95=130.57ms failed=0.00% dropped=0
+workers=4: rate 400 not sustained

@@ -1,0 +1,18 @@
+== race 1
+room 8, 2028-07-19 02:00 to 05:00 UTC
+500 submits in 0.81s: 200=1 409=499 other={}
+PASS  exactly one 200
+PASS  all others 409 'already booked'
+PASS  no 5xx
+PASS  one holding booking in window (got 1)
+PASS  no overlapping holding bookings (got 0)
+PASS  no new deadlocks (got 0)
+== race 2
+room 20, 2028-08-23 02:00 to 05:00 UTC
+500 submits in 0.71s: 200=1 409=499 other={}
+PASS  exactly one 200
+PASS  all others 409 'already booked'
+PASS  no 5xx
+PASS  one holding booking in window (got 1)
+PASS  no overlapping holding bookings (got 0)
+PASS  no new deadlocks (got 0)

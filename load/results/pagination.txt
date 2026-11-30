@@ -1,0 +1,14 @@
+231k	offset	page 1	p50 32.80 ms	p95 50.53 ms
+231k	offset	page 100	p50 35.11 ms	p95 36.43 ms
+231k	offset	page 500	p50 45.26 ms	p95 47.66 ms
+231k	cursor	page 1	p50 7.30 ms	p95 8.33 ms
+231k	cursor	page 100	p50 7.67 ms	p95 8.73 ms
+231k	cursor	page 500	p50 7.15 ms	p95 8.51 ms
+1.0M	offset	page 1	p50 83.34 ms	p95 102.38 ms
+1.0M	offset	page 100	p50 91.41 ms	p95 96.47 ms
+1.0M	offset	page 500	p50 98.93 ms	p95 104.33 ms
+1.0M	cursor	page 1	p50 7.27 ms	p95 8.08 ms
+1.0M	cursor	page 100	p50 7.95 ms	p95 9.86 ms
+1.0M	cursor	page 500	p50 8.56 ms	p95 9.51 ms
+club_setup_tool_load_run count 32.731 offset-p500 11.901 cursor-p1 0.047 cursor-p500 0.049
+club_setup_tool_load_1m_run count 93.13 offset-p500 10.104 cursor-p1 0.06 cursor-p500 0.052

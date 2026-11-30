@@ -61,7 +61,7 @@ it yourself.
 - **Two ways to get a club.** Use `create_club(client, user)` when you want the real API
   path. Use `make_club(db, owner, status=...)` to place a club directly in some state, so a
   test about approval doesn't have to walk through submit first.
-- **One file per feature area** (`test_auth.py`, `test_clubs.py`, `test_transitions.py`,
+- **One file per feature area** (`test_auth.py`, `test_clubs.py`, `test_club_transitions.py`,
   ...). Test names describe behavior: `test_update_after_submission_is_409_and_changes_nothing`.
 - **Check the database, not just the response**, for anything about data integrity: that
   nothing changed after a refused request, that exactly one event was written.

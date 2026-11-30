@@ -1,39 +1,40 @@
 import { PageBreadcrumb } from "@/components/shared/page-breadcrumb";
 import { PageMeta } from "@/components/shared/page-meta";
-import { Pager } from "@/components/shared/pager";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { readPage } from "@/pages/main/clubs/club-page-query";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { ActivityFilterBar } from "./activity-filters";
 import {
-  ACTIVITY_PAGE_SIZE,
   activityPageQuery,
   type ActivityFilters,
   filtersToSearchParams,
   hasActiveFilters,
   NO_FILTERS,
+  readCursor,
   readFilters,
 } from "./activity-query";
 import { ActivityTable } from "./activity-table";
 
 /** Everything that happened across all clubs, for admins. The filters and
- * page live in the URL, so they survive a reload and the back button. */
+ * the page's cursor live in the URL, so they survive a reload, and the back
+ * button returns to newer pages. */
 export default function ActivityPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = readFilters(searchParams);
-  const page = readPage(searchParams);
+  const before = readCursor(searchParams);
 
-  const activity = useQuery(activityPageQuery(filters, page));
+  const activity = useQuery(activityPageQuery(filters, before));
   const entries = activity.data?.items;
+  const nextCursor = activity.data?.next_cursor ?? null;
 
-  // A new filter starts again from page 1.
+  // A new filter, or Newest, starts again from the newest events.
   const showFilters = (next: ActivityFilters) =>
     setSearchParams(filtersToSearchParams(next));
 
-  const showPage = (nextPage: number) => {
-    const params = new URLSearchParams(searchParams);
-    params.set("page", String(nextPage));
+  const showOlder = (cursor: number) => {
+    const params = filtersToSearchParams(filters);
+    params.set("before", String(cursor));
     setSearchParams(params);
   };
 
@@ -88,12 +89,26 @@ export default function ActivityPage() {
           }
           onClearFilters={() => showFilters(NO_FILTERS)}
         />
-        <Pager
-          page={page}
-          pageSize={ACTIVITY_PAGE_SIZE}
-          total={activity.data?.total ?? 0}
-          onPageChange={showPage}
-        />
+        {(before || nextCursor) && (
+          <div className="flex justify-end gap-2 border-t border-gray-100 px-6 py-4 dark:border-gray-800">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!before}
+              onClick={() => showFilters(filters)}
+            >
+              Newest
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!nextCursor}
+              onClick={() => nextCursor && showOlder(nextCursor)}
+            >
+              Older
+            </Button>
+          </div>
+        )}
       </Card>
     </div>
   );

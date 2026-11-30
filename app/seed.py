@@ -1,17 +1,21 @@
-"""Demo data for trying the app: an admin, a finance approver, four club
-leads, sixteen clubs spread over every status, conversations on some of them,
-and funding and room booking requests in every status. Built through the services, so every club has the
-same requirements and history a real one would. Each service call commits on
-its own, so a run that fails partway leaves partial data: reseed into a fresh
+"""Demo data for trying the app: an admin, a finance approver, eight club
+leads, a treasurer who owns no club yet, thirty-two clubs spread over every
+status, conversations on some of them, and funding and room booking requests
+in every status. Built through the services, so every club has the same
+requirements and history a real one would. Each service call commits on its
+own, so a run that fails partway leaves partial data: reseed into a fresh
 database."""
 
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.exceptions import Conflict
 from app.models import (
+    Base,
     Clubs,
     ClubStatus,
     RequestStatus,
@@ -30,7 +34,12 @@ from app.services.clubs import (
     submit_club_for_user,
 )
 from app.services.comments import post_comment
-from app.services.requests import act_on_request, create_request, list_rooms
+from app.services.requests import (
+    CAMPUS_TIME_ZONE,
+    act_on_request,
+    create_request,
+    list_rooms,
+)
 from app.services.requirements import (
     approve_requirement,
     reject_requirement,
@@ -49,7 +58,16 @@ DEMO_LEADS = [
     ("Priya Patel", "priya.patel@example.com"),
     ("Marcus Chen", "marcus.chen@example.com"),
     ("Sofia Rossi", "sofia.rossi@example.com"),
+    ("Amara Okafor", "amara.okafor@example.com"),
+    ("Liam O'Brien", "liam.obrien@example.com"),
+    ("Hana Sato", "hana.sato@example.com"),
+    ("Diego Ramirez", "diego.ramirez@example.com"),
 ]
+
+# Signed up but owns no club yet, so an admin can still change their role
+# (someone who owns clubs stays a club lead). Not a shared demo login: their
+# password is random, so they are no demo account and their role can change.
+DEMO_TREASURER = ("Nadia Haddad", "nadia.haddad@example.com")
 
 _DOCUMENT_TYPES = [
     requirement_type
@@ -69,7 +87,9 @@ class _DemoClub:
     documents: int = len(_DOCUMENT_TYPES)
 
 
-_PRIYA, _MARCUS, _SOFIA = (email for _, email in DEMO_LEADS[1:])
+_PRIYA, _MARCUS, _SOFIA, _AMARA, _LIAM, _HANA, _DIEGO = (
+    email for _, email in DEMO_LEADS[1:]
+)
 
 # fmt: off
 _CLUBS = [
@@ -89,6 +109,22 @@ _CLUBS = [
     _DemoClub("Dance Club", "Contemporary and hip-hop classes for beginners.", _SOFIA, ClubStatus.submitted, 0),
     _DemoClub("Volunteering Society", "Weekly volunteering with local charities.", _SOFIA, ClubStatus.changes_requested, 7),
     _DemoClub("Model UN", "Simulated UN conferences and diplomacy training.", _SOFIA, ClubStatus.rejected, 25),
+    _DemoClub("Sustainability Collective", "Campus clean-ups, a repair café and a community garden.", DEMO_LEAD_EMAIL, ClubStatus.approved, 45),
+    _DemoClub("Esports Club", "League teams, weekly scrims and tournament watch parties.", _AMARA, ClubStatus.approved, 28),
+    _DemoClub("Theatre Society", "Two productions a year and open-mic improv nights.", _AMARA, ClubStatus.under_review, 2),
+    _DemoClub("Baking Society", "Monthly bake-offs and a charity bake sale.", _AMARA, ClubStatus.submitted, 1),
+    _DemoClub("Entrepreneurship Society", "Pitch nights, founder talks and a startup weekend.", _LIAM, ClubStatus.approved, 50),
+    _DemoClub("Ultimate Frisbee Club", "Pickup games and an intramural team.", _LIAM, ClubStatus.changes_requested, 5),
+    _DemoClub("Rowing Club", "Early-morning training on the river and spring regattas.", _LIAM, ClubStatus.submitted, 4),
+    _DemoClub("Animation Club", "2D and 3D animation workshops and a short-film showcase.", _LIAM, ClubStatus.drafting, 2, documents=2),
+    _DemoClub("Women in Engineering", "Mentoring, industry panels and design challenges.", _HANA, ClubStatus.approved, 40),
+    _DemoClub("Korean Culture Club", "Language exchange, cooking nights and a Chuseok festival.", _HANA, ClubStatus.submitted, 3),
+    _DemoClub("Chamber Choir", "Weekly rehearsals and concerts each term.", _HANA, ClubStatus.under_review, 6),
+    _DemoClub("Linguistics Society", "Talks, puzzle nights and an olympiad team.", _HANA, ClubStatus.rejected, 18),
+    _DemoClub("Mountain Biking Club", "Trail rides, bike maintenance and race trips.", _DIEGO, ClubStatus.approved, 33),
+    _DemoClub("Pre-Med Society", "MCAT study groups and hospital shadowing info sessions.", _DIEGO, ClubStatus.submitted, 8),
+    _DemoClub("Peer Support Network", "Trained student listeners and wellbeing workshops.", _DIEGO, ClubStatus.changes_requested, 10),
+    _DemoClub("Salsa Club", "Beginner and intermediate salsa classes.", _DIEGO, ClubStatus.drafting, 1, documents=0),
 ]
 # fmt: on
 
@@ -96,6 +132,28 @@ _CLUBS = [
 def demo_data_exists(db: Session) -> bool:
     emails = [normalize_email(DEMO_ADMIN_EMAIL), normalize_email(DEMO_LEAD_EMAIL)]
     return db.query(User).filter(User.email.in_(emails)).first() is not None
+
+
+# Rooms come from their migration, so a reset keeps them.
+_KEPT_BY_RESET = {"rooms", "alembic_version"}
+
+
+def reset_demo(db: Session) -> None:
+    """Puts a demo database back as seed-demo leaves it: every table the app
+    writes is emptied, visitors' accounts and data included, then seeded again.
+    TRUNCATE is what clears the events table, whose append-only trigger guards
+    row deletes. Refuses a database without the demo accounts, so it can't
+    wipe one that isn't a demo. If seeding fails partway, running it again
+    starts over."""
+    if not demo_data_exists(db):
+        raise Conflict("No demo accounts here: reset-demo only resets a demo database")
+    tables = [
+        table.name
+        for table in Base.metadata.sorted_tables
+        if table.name not in _KEPT_BY_RESET
+    ]
+    db.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
+    seed_demo(db)
 
 
 def seed_demo(db: Session) -> None:
@@ -106,8 +164,13 @@ def seed_demo(db: Session) -> None:
         email: register_user(db, name, email, DEMO_PASSWORD)
         for name, email in DEMO_LEADS
     }
+    register_user(db, *DEMO_TREASURER, secrets.token_urlsafe(32))
     finance = register_user(db, "Demo Finance", DEMO_FINANCE_EMAIL, DEMO_PASSWORD)
     change_role(db, admin, finance.id, UserRole.finance_approver)
+    # The shared logins, marked only now: the role change above is the seed's own.
+    for user in [admin, finance, *leads.values()]:
+        user.is_demo = True
+    db.commit()
     club_ids = {
         demo.name: _create_demo_club(db, demo, leads[demo.owner_email], admin)
         for demo in _CLUBS
@@ -186,6 +249,21 @@ _CONVERSATIONS = [
     ),
     ("Debate Society", "lead", "Thanks, fixing it now and I'll resubmit tonight."),
     ("Climbing Club", "lead", "Do we need a separate waiver for the outdoor trips?"),
+    ("Climbing Club", "admin", "Yes: add the outdoor waiver to the advisor form."),
+    (
+        "Theatre Society",
+        "lead",
+        "Our executive list changed this week. Should I relink it?",
+    ),
+    ("Theatre Society", "admin", "Please do; I'll review it once the new link is in."),
+    ("Ultimate Frisbee Club", "admin", "The budget needs a line for field rental."),
+    (
+        "Ultimate Frisbee Club",
+        "lead",
+        "Added it. Resubmitting after our treasurer signs.",
+    ),
+    ("Chamber Choir", "lead", "Is the music department's advisor acceptable?"),
+    ("Chamber Choir", "admin", "Yes, any faculty member can be your advisor."),
 ]
 
 
@@ -237,10 +315,16 @@ _FUNDING = [
     ("Book Club", RequestStatus.approved, "Author visit honorarium", [("Honorarium", 250), ("Travel", 120)]),
     ("Book Club", RequestStatus.rejected, "Library trip bus", [("Charter bus", 900)]),
     ("Robotics Club", RequestStatus.cancelled, "Team jackets", [("Jackets x12", 540)]),
+    ("Esports Club", RequestStatus.approved, "Tournament entry fees", [("Regional league entry", 240), ("Team jerseys x5", 310)]),
+    ("Esports Club", RequestStatus.changes_requested, "Streaming equipment", [("Capture card", 220), ("Microphones x2", 180)]),
+    ("Entrepreneurship Society", RequestStatus.submitted, "Pitch night catering", [("Catering for 80", 640), ("Printed programmes", 95)]),
+    ("Entrepreneurship Society", RequestStatus.submitted, "Startup weekend prizes", [("Winning team", 750), ("Runner-up", 300)]),
+    ("Women in Engineering", RequestStatus.in_review, "Industry panel travel", [("Speaker travel", 380), ("Room AV hire", 150)]),
+    ("Mountain Biking Club", RequestStatus.submitted, "Trail maintenance tools", [("Rakes and shovels", 160), ("First-aid kits x3", 90)]),
+    ("Sustainability Collective", RequestStatus.approved, "Community garden supplies", [("Seeds and soil", 140), ("Raised beds x4", 360)]),
+    ("Sustainability Collective", RequestStatus.submitted, "Repair café tools", [("Sewing machine", 230), ("Soldering kit", 85)]),
 ]
 
-# UTM's time zone: demo bookings are at local hours there.
-CAMPUS_TIME_ZONE = ZoneInfo("America/Toronto")
 
 # (club, status, title, room, days from now, local start hour, hours)
 _BOOKINGS = [
@@ -252,6 +336,13 @@ _BOOKINGS = [
     ("Coding Club", RequestStatus.rejected, "Hack night", "DH 2060", 7, 18, 4),
     ("Book Club", RequestStatus.approved, "Author talk", "DH 2060", 7, 18, 3),
     ("Coding Club", RequestStatus.cancelled, "Study session", "DV 2074", 8, 10, 2),
+    # Three bookings in DV 2074 five days ahead: a full day's schedule to show.
+    ("Coding Club", RequestStatus.approved, "Algorithms study group", "DV 2074", 5, 10, 2),
+    ("Esports Club", RequestStatus.submitted, "Tournament watch party", "DV 2074", 5, 14, 2),
+    ("Women in Engineering", RequestStatus.in_review, "Mentoring evening", "DV 2074", 5, 17, 2),
+    ("Entrepreneurship Society", RequestStatus.submitted, "Pitch practice", "MN 1210", 9, 18, 2),
+    ("Mountain Biking Club", RequestStatus.approved, "Trip planning meeting", "IB 110", 4, 19, 1),
+    ("Sustainability Collective", RequestStatus.submitted, "Repair café", "CC 1080", 6, 13, 3),
 ]
 # fmt: on
 

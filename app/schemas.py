@@ -221,6 +221,14 @@ class ActivityOut(BaseModel):
     note: str | None
 
 
+class ActivityPageOut(BaseModel):
+    """One page of the log. Pass `next_cursor` as `before` for the next,
+    older page; it is null on the last page."""
+
+    items: list[ActivityOut]
+    next_cursor: int | None
+
+
 RequestTitle = Annotated[
     str,
     StringConstraints(
@@ -244,6 +252,13 @@ class RoomOut(BaseModel):
     name: str
     building: str
     capacity: int
+
+    model_config = {"from_attributes": True}
+
+
+class BookedSlotOut(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
 
     model_config = {"from_attributes": True}
 

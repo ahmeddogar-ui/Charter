@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     SESSION_HTTPS_ONLY: bool = False
     # Interactive docs at /api/docs; off in production so the API isn't advertised.
     ENABLE_API_DOCS: bool = False
+    # Optional (redis://host:6379/0). Unset, nothing is cached (app/cache.py).
+    REDIS_URL: str | None = None
 
     @field_validator("DATABASE_URL")
     @classmethod

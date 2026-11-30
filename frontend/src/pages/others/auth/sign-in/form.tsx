@@ -90,7 +90,7 @@ export default function SignInFormFields() {
         <Input
           {...register("email")}
           type="email"
-          placeholder="info@gmail.com"
+          placeholder="you@example.com"
           aria-invalid={errors.email ? "true" : undefined}
         />
         <FieldError errors={[errors.email]} />

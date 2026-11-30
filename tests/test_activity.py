@@ -20,7 +20,7 @@ def activity(client, admin, **params):
 def history(client, db, admin, lead, other_lead):
     """Two clubs, a comment and a role change."""
     chess = make_club(db, lead, status=ClubStatus.submitted, name="Chess Club")
-    film = make_club(db, other_lead, name="Film Club")
+    film = make_club(db, other_lead, status=ClubStatus.submitted, name="Film Club")
     client.post(
         f"/api/clubs/{chess.id}/comments", json={"body": "Hi"}, headers=auth(admin)
     )
@@ -36,7 +36,7 @@ def test_newest_first_with_names(client, admin, lead, history):
         "comment_posted",
         "created",
     ]
-    assert page["total"] == 3
+    assert page["next_cursor"] is None
     newest = page["items"][0]
     assert newest["actor_name"] == admin.name
     assert newest["club_name"] == "Chess Club"
@@ -61,12 +61,12 @@ def test_filters_by_date_range(client, db, admin, history):
     later = (now + timedelta(days=1)).isoformat()
     earlier = (now - timedelta(days=1)).isoformat()
 
-    assert activity(client, admin, club_id=club_id, since=later)["total"] == 0
-    assert activity(client, admin, club_id=club_id, until=earlier)["total"] == 0
-    assert (
-        activity(client, admin, club_id=club_id, since=earlier, until=later)["total"]
-        == 3
-    )
+    def count(**dates):
+        return len(activity(client, admin, club_id=club_id, **dates)["items"])
+
+    assert count(since=later) == 0
+    assert count(until=earlier) == 0
+    assert count(since=earlier, until=later) == 3
 
 
 def test_role_changes_name_the_user_not_a_club(client, admin, lead):
@@ -87,10 +87,36 @@ def test_role_changes_name_the_user_not_a_club(client, admin, lead):
     assert item["note"] == "Club lead → Admin"
 
 
-def test_pages(client, admin, history):
-    page = activity(client, admin, club_id=history["chess"].id, limit=1, offset=1)
-    assert page["total"] == 3
-    assert [item["event_type"] for item in page["items"]] == ["comment_posted"]
+def test_pages_with_a_cursor(client, admin, history):
+    """The events of one transaction share a created_at, so the id breaks
+    the tie: every event appears exactly once, newest first."""
+    club_id = history["chess"].id
+    seen = []
+    page = activity(client, admin, club_id=club_id, limit=1)
+    while True:
+        seen += [item["event_type"] for item in page["items"]]
+        if page["next_cursor"] is None:
+            break
+        page = activity(
+            client, admin, club_id=club_id, limit=1, before=page["next_cursor"]
+        )
+
+    assert seen == ["review_started", "comment_posted", "created"]
+
+
+def test_a_full_last_page_has_no_cursor(client, admin, history):
+    page = activity(client, admin, club_id=history["chess"].id, limit=3)
+
+    assert len(page["items"]) == 3
+    assert page["next_cursor"] is None
+
+
+def test_an_unknown_cursor_is_404(client, admin):
+    response = client.get(
+        "/api/activity", params={"before": 999_999_999}, headers=auth(admin)
+    )
+
+    assert response.status_code == 404
 
 
 def test_unknown_event_type_is_422_and_non_admin_403(client, admin, lead):
@@ -114,10 +140,11 @@ def test_events_stay_append_only_after_the_rename(db, admin, lead):
 
 
 def test_request_events_name_their_request(client, db, admin, lead):
-    from tests.request_helpers import create_request, funding_body
+    from tests.request_helpers import act_ok, create_request, funding_body
 
     club = make_club(db, lead, status=ClubStatus.approved)
     request = create_request(client, lead, club.id, funding_body(title="Spring social"))
+    act_ok(client, lead, request["id"], "submit")  # drafts stay out of the log
 
     [item] = activity(client, admin, event_type="request_created", club_id=club.id)[
         "items"

@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.security import get_current_user
@@ -9,6 +11,7 @@ from app.schemas import (
     PAGE_SIZE_DEFAULT,
     PAGE_SIZE_MAX,
     ApprovalOut,
+    BookedSlotOut,
     FundingDetailsOut,
     LineItemOut,
     NoteRequest,
@@ -31,6 +34,16 @@ router = APIRouter(tags=["requests"])
 @router.get("/rooms", response_model=list[RoomOut])
 def get_rooms(db: DbSession, current_user: User = Depends(get_current_user)):
     return service.list_rooms(db)
+
+
+@router.get("/rooms/{room_id}/bookings", response_model=list[BookedSlotOut])
+def get_room_schedule(
+    room_id: int,
+    day: date,
+    db: DbSession,
+    current_user: User = Depends(get_current_user),
+):
+    return service.list_room_schedule(db, room_id, day)
 
 
 @router.post(

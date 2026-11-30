@@ -18,7 +18,11 @@ export default function AuthLayout() {
             <GridShape />
 
             <div className="flex max-w-xs flex-col items-center">
-              <AppLogo className="mb-4" nameClassName="text-white" />
+              <AppLogo
+                className="mb-4"
+                markClassName="text-white"
+                nameClassName="text-white"
+              />
               <p className="text-center text-gray-400 dark:text-white/60">
                 Register your club, hand in its documents and track the review
                 in one place.

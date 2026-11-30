@@ -1,6 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Response, status
+from fastapi import (
+    APIRouter,
+    Cookie,
+    Depends,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 
 from app.core.config import settings
 from app.core.security import get_current_user
@@ -66,12 +75,17 @@ def register(payload: UserRegisterRequest, db: DbSession):
 # rather than taken from OAuth2PasswordRequestForm, which has no length limits.
 @router.post("/login")
 def login(
+    request: Request,
     response: Response,
     db: DbSession,
     username: Annotated[str, Form(max_length=EMAIL_MAX_LENGTH)],
     password: Annotated[str, Form(max_length=PASSWORD_MAX_LENGTH)],
 ):
-    access_token, refresh_token = log_in(db, username, password)
+    # uvicorn takes this from X-Forwarded-For (--forwarded-allow-ips in the
+    # Dockerfile), which a client can set, so the per-IP limit can be dodged;
+    # the per-email limit in app/login_limit.py still caps the guesses.
+    client_ip = request.client.host if request.client else "unknown"
+    access_token, refresh_token = log_in(db, username, password, client_ip)
     _set_refresh_cookie(response, refresh_token)
     return _bearer(access_token)
 

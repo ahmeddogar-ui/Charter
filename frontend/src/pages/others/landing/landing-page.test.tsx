@@ -1,6 +1,6 @@
 import { LEAD } from "@/test/builders";
 import { renderApp } from "@/test/render-app";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 describe("landing page", () => {
@@ -17,6 +17,26 @@ describe("landing page", () => {
     expect(
       screen.getByRole("link", { name: "Create an account" }),
     ).toHaveAttribute("href", "/signup");
+  });
+
+  it("lists the demo accounts with their roles and a way to sign in", async () => {
+    renderApp("/");
+
+    const demo = await screen.findByRole("region", { name: "Try the demo" });
+    for (const email of [
+      "demo-lead@example.com",
+      "demo-admin@example.com",
+      "demo-finance@example.com",
+    ]) {
+      expect(within(demo).getByText(email)).toBeInTheDocument();
+    }
+    expect(within(demo).getByText("Club lead")).toBeInTheDocument();
+    expect(within(demo).getByText("Admin")).toBeInTheDocument();
+    expect(within(demo).getByText("Finance approver")).toBeInTheDocument();
+    expect(within(demo).getByText("demo-password")).toBeInTheDocument();
+    expect(
+      within(demo).getByRole("link", { name: "Sign in to the demo" }),
+    ).toHaveAttribute("href", "/signin");
   });
 
   it("still sends a signed-out visitor to any other protected page to sign in", async () => {

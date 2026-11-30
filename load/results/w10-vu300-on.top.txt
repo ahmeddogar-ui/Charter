@@ -1,0 +1,32 @@
+Processes: 750 total, 61 running, 689 sleeping, 3980 threads 
+2026/11/28 14:34:24
+Load Avg: 24.42, 9.48, 5.45 
+CPU usage: 70.89% user, 7.66% sys, 21.44% idle 
+SharedLibs: 640M resident, 144M data, 95M linkedit.
+MemRegions: 3000 total, 253M resident, 115M private, 1338M shared.
+PhysMem: 15G used (2348M wired, 6285M compressor), 158M unused.
+VM: 353T vsize, 6144M framework vsize, 6283296(0) swapins, 7737068(0) swapouts.
+Networks: packets: 19326634/7020M in, 17494631/4592M out.
+Disks: 20109235/450G read, 11758976/341G written.
+
+PID    %CPU MEM   COMMAND         
+9273   27.6 157M  python3.13      
+9280   21.0 89M   python3.13      
+9275   16.3 87M+  python3.13      
+0      15.1 41M-  kernel_task     
+9290   10.1 147M  k6              
+12521  8.6  51M+  postgres        
+12509  8.4  51M+  postgres        
+12520  8.4  51M+  postgres        
+12442  8.3  54M+  postgres        
+12452  8.2  52M+  postgres        
+12252  8.2  53M+  postgres        
+12488  8.1  52M+  postgres        
+12444  8.1  53M+  postgres        
+12594  8.1  54M+  postgres        
+12376  8.1  53M+  postgres        
+12516  8.0  51M+  postgres        
+9277   8.0  85M+  python3.13      
+12690  7.9  48M+  postgres        
+12649  7.9  50M+  postgres        
+12528  7.9  52M+  postgres        

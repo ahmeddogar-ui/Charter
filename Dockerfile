@@ -25,7 +25,9 @@ RUN useradd appuser
 USER appuser
 ENV PATH="/app/.venv/bin:$PATH"
 
-# Migrations run on every start (a no-op when up to date); Render sets PORT.
+# Migrations run on every start (a no-op when up to date), once, before uvicorn
+# starts its worker processes; Render sets PORT. uvicorn reads the worker count
+# from WEB_CONCURRENCY (default 1).
 # Render terminates TLS in front of the app, so trust its X-Forwarded-* headers
 # for the real scheme and client IP.
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --forwarded-allow-ips='*'"]

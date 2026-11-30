@@ -228,3 +228,7 @@ UI.md
 
 # macOS Finder metadata
 .DS_Store
+
+# Agent working files (instructions, handoff, plans): kept locally, not shared
+.claude/
+.superpowers/

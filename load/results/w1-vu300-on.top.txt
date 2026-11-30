@@ -1,0 +1,32 @@
+Processes: 679 total, 19 running, 660 sleeping, 3947 threads 
+2026/11/28 14:26:41
+Load Avg: 7.03, 3.46, 2.38 
+CPU usage: 64.49% user, 16.1% sys, 19.49% idle 
+SharedLibs: 688M resident, 153M data, 100M linkedit.
+MemRegions: 1798 total, 127M resident, 122M private, 1465M shared.
+PhysMem: 15G used (2792M wired, 5643M compressor), 167M unused.
+VM: 326T vsize, 6144M framework vsize, 6282910(0) swapins, 7737068(0) swapouts.
+Networks: packets: 16226464/6197M in, 14483431/3889M out.
+Disks: 20029019/449G read, 11708094/340G written.
+
+PID    %CPU MEM    COMMAND         
+98690  94.6 158M+  python3.13      
+0      32.4 41M    kernel_task     
+97696  12.3 643M+  Google Chrome He
+468    10.8 499M+  WindowServer    
+98698  10.5 144M-  k6              
+35156  8.5  400M+  Code Helper (Ren
+35176  6.7  321M+  Code Helper (Plu
+95924  6.0  426M-  Google Chrome He
+1163   4.9  503M-  Google Chrome   
+1238   4.5  589M+  Google Chrome He
+1498   3.3  14M    postgres        
+1251   2.8  362M+  Code Helper     
+98679  2.6  3552K+ redis-server    
+34973  2.0  462M-  Code Helper (Ren
+1165   2.0  131M+  Code            
+6762   1.8  2502M  idea            
+95946  1.6  189M-  Google Chrome He
+71314  1.4  80M+   Code Helper (Ren
+5509   1.4  4784K+ top             
+901    1.4  8256K+ BiomeAgent      

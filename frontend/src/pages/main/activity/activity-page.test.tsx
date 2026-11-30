@@ -8,13 +8,13 @@ import { describe, expect, it } from "vitest";
 
 function serveActivity(
   items: ActivityEntry[] = [buildActivityEntry()],
-  total = items.length,
+  nextCursor: number | null = null,
 ) {
   const queries: URLSearchParams[] = [];
   server.use(
     http.get("/api/activity", ({ request }) => {
       queries.push(new URL(request.url).searchParams);
-      return HttpResponse.json({ items, total });
+      return HttpResponse.json({ items, next_cursor: nextCursor });
     }),
   );
   return queries;
@@ -178,14 +178,43 @@ describe("activity page", () => {
     expect(await screen.findByText("No activity matches")).toBeInTheDocument();
   });
 
-  it("pages through a long log", async () => {
-    const queries = serveActivity([buildActivityEntry()], 25);
+  it("pages to older events with the cursor, and back to the newest", async () => {
+    const queries = serveActivity([buildActivityEntry()], 41);
     const { user } = renderApp("/activity", { signedInAs: ADMIN });
 
-    expect(await screen.findByText("1–20 of 25")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    const newest = await screen.findByRole("button", { name: "Newest" });
+    expect(newest).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Older" }));
 
-    await waitFor(() => expect(queries.at(-1)?.get("offset")).toBe("20"));
+    await waitFor(() => expect(queries.at(-1)?.get("before")).toBe("41"));
     expect(queries.at(-1)?.get("limit")).toBe("20");
+
+    await user.click(screen.getByRole("button", { name: "Newest" }));
+    await waitFor(() => expect(queries.at(-1)?.has("before")).toBe(false));
+  });
+
+  it("starts from the newest page again when a filter changes", async () => {
+    const queries = serveActivity([buildActivityEntry()], 41);
+    const { user } = renderApp("/activity?before=41", { signedInAs: ADMIN });
+
+    await user.selectOptions(
+      await screen.findByLabelText("Action"),
+      "Comment posted",
+    );
+
+    await waitFor(() =>
+      expect(queries.at(-1)?.get("event_type")).toBe("comment_posted"),
+    );
+    expect(queries.at(-1)?.has("before")).toBe(false);
+  });
+
+  it("shows no pager when everything fits on one page", async () => {
+    serveActivity([buildActivityEntry()], null);
+    renderApp("/activity", { signedInAs: ADMIN });
+
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Older" }),
+    ).not.toBeInTheDocument();
   });
 });

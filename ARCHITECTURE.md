@@ -1,10 +1,11 @@
 # Architecture
 
-Club Setup Tool is one service: a FastAPI backend that serves a JSON API under
+Charter is one service: a FastAPI backend that serves a JSON API under
 `/api` and the built React app at every other path, backed by Postgres.
 
 ```
 browser ──► FastAPI ──┬─ /api/...            routers → services → SQLAlchemy → Postgres
+                      │                      (room schedules: services → app/cache.py → Redis, optional)
                       ├─ /health, /dbhealth  liveness and database checks
                       └─ any other path      frontend/dist (index.html for page navigations)
 ```
@@ -22,14 +23,17 @@ setups.
 | `services/` | Business rules: `auth`, `clubs`, `requirements`, `comments`, `users`, `activity`, `requests`. No FastAPI imports |
 | `request_types.py` | Request types as data: each type's form fields (a details model) and its ordered approval steps |
 | `request_transitions.py` | The one request state machine every type shares |
+| `cache.py` | The optional Redis cache: JSON get/set/delete, a no-op without `REDIS_URL`, a logged miss when Redis fails. Holds the app's one Redis client |
+| `login_limit.py` | Login rate limiting: Redis counters per client IP and email and per email alone, shared by every worker process |
 | `listing.py` | What every paged list shares: `Page`, `paginate` (items + count) and `contains` (escaped `ILIKE`) |
-| `transitions.py` | The club state machine: which status changes are allowed, by whom, and their guards |
+| `club_transitions.py` | The club state machine: which status changes are allowed, by whom, and their guards |
 | `models.py` | SQLAlchemy tables, enums and constraints |
 | `schemas.py` | Request/response shapes and every input limit (named constants) |
 | `exceptions.py` | `NotFound`, `Forbidden`, `Conflict`, `Unauthorized`, raised by services |
 | `core/config.py` | Settings, read once from the environment or `.env` |
 | `core/security.py` | Password hashing, JWTs, and the `get_current_user` / `require_role` dependencies |
 | `seed.py`, `cli.py` | `make-admin` (the fallback for granting the admin role) and `seed-demo` operator commands |
+| `seed_load.py` | `seed-load`: a production-scale dataset for the load test (bulk inserts, into an empty database named `*load*`) |
 
 Every schema change is an Alembic migration in `alembic/` at the repo root.
 
@@ -62,6 +66,14 @@ Every schema change is an Alembic migration in `alembic/` at the repo root.
   requirement steps, comments, role changes and request actions. A club's
   history, its discussion, a request's history and the admin's activity log
   are all queries over it. `EventType` names the vocabulary.
+- **One API request per database connection.** `LimitApiConcurrency`
+  (`main.py`) lets at most 15 `/api` requests (the pool's size plus
+  overflow) run at once; the rest wait on the event loop. FastAPI runs a
+  request's sync dependencies, handler and `get_db` cleanup as separate steps
+  on one 40-thread pool, holding the connection between them. Without the
+  limit, the first load test deadlocked: every thread was a new request
+  waiting for a connection, while the 15 requests holding connections waited
+  for a thread, until the pool's 30 s timeout failed them all.
 - **Validate at the edge.** Pydantic schemas trim and bound every string
   (`schemas.py`); the database adds enums, unique constraints, a lowercase-email
   check and foreign keys. Services trust their input.
@@ -132,7 +144,7 @@ formula.
 ### Requests
 
 Once a club is approved, its lead can file requests: funding and room
-bookings so far. Club registration stays its own workflow (`transitions.py`),
+bookings so far. Club registration stays its own workflow (`club_transitions.py`),
 because it creates the club; requests are one generic engine.
 
 - **Types are data.** `request_types.py` gives each type its form fields (a
@@ -217,6 +229,45 @@ swapping rooms at once queue instead of deadlocking (also tested).
 `test_request_concurrency.py` books one slot from 20 parallel transactions and
 asserts exactly one succeeds.
 
+#### Room schedules and the cache
+
+`GET /api/rooms/{room_id}/bookings?day=YYYY-MM-DD` lists a room's taken
+slots on one campus day (`CAMPUS_TIME_ZONE`, America/Toronto): the bookings
+that hold it (`SLOT_HOLDING_STATUSES`, the same set as the exclusion
+constraint) and overlap the day, start and end only. The booking form shows
+them for the chosen room and date, so a lead sees what is free before
+submitting. No club
+or title is returned, so every signed-in user may see the same answer.
+
+It is the one cached endpoint, because it is the one read that is the same
+for every user (no permission filter, so nothing can leak between users),
+read every time someone plans a booking, and changed only by booking writes,
+which all go through `_commit` in `services/requests.py`:
+
+- **Cache-aside.** `list_room_schedule` reads `room-schedule:{room_id}:{day}`;
+  on a miss it queries Postgres and stores the result for 60 seconds. An unknown
+  room is a 404 and is never stored.
+- **Invalidation.** After every committed write to a booking (create, edit,
+  submit, start review, approve, reject, request changes, cancel) `_commit`
+  deletes the keys of the days the booking covers (one, or two past
+  midnight); an edit also deletes the keys of the room and days it held
+  before. Deleting after the commit, not before, stops a reader from caching
+  the old schedule from a transaction that hasn't committed. Some of these
+  writes don't change the slots (approve keeps the slot held); clearing on
+  every booking write is one rule with nothing to forget.
+- **Staleness is bounded and harmless.** The usual cache-aside race (a slow
+  reader stores what it read just before a write's delete) and a failed
+  delete both end when the TTL does. The schedule is advice: the exclusion
+  constraint still refuses a double booking whatever the form showed.
+- **Optional.** Without `REDIS_URL` `app/cache.py` does nothing. A Redis
+  error is logged and treated as a miss, with a 0.5 s socket timeout, so a
+  dead Redis slows requests slightly but never fails them.
+- **Tests** use fakeredis (`tests/test_room_schedule.py`): a second read is a
+  hit, each kind of booking write clears the key, a move clears the old and
+  new room and day, a booking past midnight shows on both days, and the endpoint works with no Redis and with Redis down. Every other test
+  runs with the cache off (`REDIS_URL=""` in `conftest.py`), because a cache
+  outlives the per-test rollback.
+
 ### Users, roles and the activity log
 
 - `GET /api/users` (admins) searches name or email and filters by role;
@@ -231,7 +282,20 @@ asserts exactly one succeeds.
   as its note, paged newest first.
 - `GET /api/activity` (admins): every event, newest first, filtered by actor,
   club, event type and a date range (`since` inclusive, `until` exclusive).
-  Names come from joins, so a page is two queries (items and count).
+  Names come from joins. The log is paged by cursor: `before=<event id>`
+  returns the events older than that one, `(created_at, id) <` the cursor's
+  (the id breaks ties between events of one transaction), walking
+  `idx_events_time`, and `next_cursor` is the id to pass for the next page,
+  or null on the last. A page is one query of `limit + 1` rows, the extra
+  row telling whether an older page exists; there is no total, so the UI
+  offers Newest and Older instead of "1–20 of N". A known limit:
+  `created_at` is the transaction's start time, so an event whose
+  transaction commits after a reader has paged past that time is skipped by
+  that reader (offset paging had a similar gap); acceptable for an admin
+  log. Events
+  of a drafting club or a draft request are left out until it is submitted;
+  the filter reads the current status, because neither workflow ever returns
+  to draft, so a draft has never been seen by a reviewer.
 
 ### Auth
 
@@ -249,6 +313,29 @@ asserts exactly one succeeds.
   treats a 401 as an expired session and signs out. Success revokes every
   other refresh token of the user, signing out their other devices once their
   access tokens expire (at most 30 minutes).
+- **Login rate limit** (`login_limit.py`): two fixed 15-minute windows per
+  attempt. At most 10 attempts per client IP and email
+  (`login-attempts:{ip}:{email}`), and at most 50 per email alone
+  (`login-attempts-by-email:{email}`), email normalised; past either, the
+  attempt is a 429, even with the right password. Successful logins count
+  too. Each counter is a Redis key that `INCR` bumps and `EXPIRE … NX` gives
+  its window, all in one transaction, so a key never outlives its window and
+  two worker processes hitting it at once each get an exact count
+  (`EXPIRE … NX` needs Redis 7 or later). A sliding window would also stop a
+  burst straddling two windows, but needs a sorted set per key; at these
+  limits that burst doesn't matter.
+  **What it protects:** the client IP comes from `X-Forwarded-For`, which a
+  client can set (uvicorn trusts it, `--forwarded-allow-ips` in the
+  Dockerfile), so the per-IP counter alone could be dodged by sending a new
+  address each time. The per-email counter caps guesses at one account at 50
+  per 15 minutes however the address is reported. **The trade-off:** anyone
+  can lock an account out for 15 minutes by spamming its email. **Known
+  limit:** how Render sets `X-Forwarded-For` isn't verified, so the proxy
+  setting is unchanged and the per-IP counter is only as good as that header.
+  **Without Redis, or when Redis fails, logins are allowed** and a warning
+  naming only the client IP is logged: a cache outage must not lock every
+  user out, and the cost is only that guesses are slowed by Argon2 alone
+  while it lasts.
 - Everyone who signs up is a club lead. Admins change roles on the users
   page; `python -m app.cli make-admin <email>` remains for the first admin.
 
@@ -338,8 +425,134 @@ columns rather than scrolling sideways.
 
 The `Dockerfile` builds the frontend in a Node stage, then copies
 `frontend/dist` into a Python image that runs `alembic upgrade head` and
-uvicorn. `render.yaml` deploys that image as one Render web service; the
-database is Neon Postgres. See the README for the steps.
+uvicorn. `render.yaml` deploys that image as one Render web service and a
+free Render Key Value (Redis) instance for the cache and the login limit; the
+database is Neon Postgres. See [docs/deployment.md](docs/deployment.md) for the steps.
+
+## Scaling on one machine
+
+### The app is stateless
+
+Every piece of shared state is in Postgres (all data, refresh tokens) or
+Redis (cached schedules, login counters). What each process holds in memory
+is per-process by design and safe to have one of per worker:
+
+| In-process state | Where | What it is | Kept, because |
+| --- | --- | --- | --- |
+| SQLAlchemy engine and pool | `database.py` | Up to 15 connections | Connections can't be shared between processes |
+| `LimitApiConcurrency` semaphore | `main.py` | 15 slots | It guards this process's pool; each worker has its own pool, so its own limit |
+| Redis client | `cache.py` | A connection pool | Holds connections, not data |
+| `settings` | `core/config.py` | Read once from the environment | Read-only |
+
+Nothing else: no session store (access tokens are JWTs, refresh tokens are
+rows), no in-process cache. The login limit is the one feature that
+counts across requests, and it was built in Redis (`login_limit.py`) so that
+every worker sees one count; an in-process counter would let each worker
+allow its own ten attempts.
+
+**Startup runs once.** The Dockerfile runs `alembic upgrade head` and only
+then `exec`s uvicorn, which then starts the workers, so migrations run once
+per container start, never per worker. The app has no startup hook, and
+seeding is a CLI command an operator runs.
+
+### Workers
+
+uvicorn reads its worker count from `WEB_CONCURRENCY` (default 1), so no app
+setting was added. Each worker is a separate Python process with its own
+interpreter, so the workers run Python in parallel, which threads in one
+process can't (the GIL).
+
+- **Production (Render free: 0.1 CPU, 512 MB): 1 worker.** A worker used
+  about 160 MB under load locally, so memory would fit three, but 0.1 CPU is
+  a tenth of one core: a second process would only share the same CPU time,
+  adding memory and connections for no throughput. On a bigger instance,
+  set `WEB_CONCURRENCY` to its core count.
+- **Connections.** Each worker may open 15 Postgres connections, so
+  `workers × 15` must stay under Postgres's `max_connections` (100 by
+  default): 4 workers need 60.
+
+### How it was measured
+
+The first load tests ran the app, Postgres, Redis and k6 on one laptop's
+shared cores: identical runs differed by about 30%, and adding workers mostly
+moved CPU from one tier to another (`load/results/w*-vu*.txt`, with `top`
+snapshots in the matching `.top.txt`). The measurements below (raw results in
+`load/results/pinned/`) use
+`load/docker-compose.pinned.yml` instead: each tier on its own vCPUs in the
+Docker VM (app 0–3, Redis 4, Postgres 5–7, k6 8–9), the generated dataset
+copied fresh for every run, and a fixed arrival rate (`RATE`), so a slow
+configuration can't lower its own load. `load/run-pinned.sh` records each
+container's CPU mid-run: k6 never passed 28% of its 200%, so the runs measure
+the app, not the load generator. Repeat runs agreed within a few percent,
+except at a configuration's limit: two workers sustained 300 iterations/s in
+one pass and not in the other, so its limit is reported as a range.
+
+### Bottlenecks found
+
+- **Not the event loop.** Every route and dependency is a plain `def`, so
+  FastAPI runs them in its threadpool; no `async def` route calls the
+  synchronous session or other blocking code (the only `async def` code is
+  two middlewares that only await). On the shared laptop, one worker's
+  process sat at 95% of a core while Postgres used 3%: one process runs
+  Python on one core at a time (the GIL), which more workers address.
+- **The activity log's count.** Every activity page ran an exact `count()`
+  of the matching events: 33 ms at 231,000 events and 93 ms at 1.0 million,
+  with a parallel scan per call; an offset page also read every row before
+  it. Under load at 1M events Postgres saturated (303% of its 300%) and every
+  endpoint queued behind it. Cursor paging (see the activity log above)
+  replaced it: 0.05 ms at any depth and either size.
+- **A harness bug, not an app one: no planner statistics.** `seed-load` ran
+  `ANALYZE` in a transaction that was never committed, so the generated
+  database had no statistics. The planner guessed 312 requests awaiting an
+  admin instead of 7,247 and sorted them all (17.8 ms) instead of walking
+  `idx_requests_awaiting_updated` (0.34 ms with statistics). A real database
+  has statistics from autovacuum. No index was missing.
+- **A harness limit: Docker's 64 MB `/dev/shm`.** Parallel queries for the
+  old count at 1M events failed with "could not resize shared memory
+  segment" (3% of requests). The pinned Postgres gets 1 GB.
+
+### Workers, measured
+
+With p95 under 100 ms, no errors and no dropped iterations as "sustained",
+one worker sustained 690 req/s, two 830–1,037 and four about 1,240
+(`load/results/pinned/capacity.txt`, `capacity-high.txt`).
+That is 1.8× for four times the workers. At four workers the app's four
+vCPUs were the limit (371–376% used) while Postgres had headroom. Scaling is
+below linear because one worker already uses more than one core (its threads
+spend time in C code outside the GIL: up to 132%), and because CPU per
+request rose with more workers (about 0.5% of a vCPU per iteration per
+second with one worker, 0.9% with four). The second wasn't isolated; more
+threads on the same vCPUs, and vCPUs sharing the host's cores with other
+programs, are the likely causes.
+
+### The cache, measured
+
+The room-schedule cache stays, for what it measurably does: under a
+read-heavy mix (90% reads, most on twelve hot room-days, 10% booking
+writes) it served 86% of schedule reads from Redis and cut Postgres queries
+by 27% (1,094 to 799 per second at 400 req/s;
+`load/results/pinned/cache-{off,on}-{1,2}.txt`). The p95 of a schedule read
+didn't change (1.85–1.90 ms off, 1.85–1.87 ms on); the mean fell from
+1.50–1.53 to 1.25 ms. The gain is small because the query is one GiST
+index lookup and a cached read still loads the user for authentication. The
+cache would matter when Postgres is the bottleneck, which it isn't here.
+
+### ADR: stateless app, scaled by workers, not replicas
+
+- **Decision.** The app keeps no shared state in memory: all of it lives in
+  Postgres and Redis. It scales on one machine by running more uvicorn
+  workers, not by running several replicas behind a load balancer.
+- **Why.** Workers already use every core of one machine, and the production
+  instance is one free Render service with a tenth of a core. Replicas would
+  add a load balancer, and more instances to deploy and pay for, without
+  adding CPU this deployment would use.
+- **Rejected.** Replicas behind a load balancer; sticky sessions; an
+  in-process login counter or cache.
+- **To move to replicas, nothing in the app changes.** Replicas share state
+  the same way workers do, through Postgres and Redis. The deployment would
+  add a load balancer (Render does this when the instance count is raised)
+  and keep `replicas × workers × 15` connections under Postgres's limit, or
+  put a connection pooler (Neon's pooled endpoint) in front of it.
 
 ## Decisions and why
 
@@ -358,7 +571,8 @@ database is Neon Postgres. See the README for the steps.
 | One `events` table for clubs, comments, role changes and requests | One append-only log: the activity log is a query, not a second log to keep in sync | A table per kind, or a separate audit log written alongside |
 | Comments are `comment_posted` events | They are permanent and need exactly what an event has (who, when, text, club); the thread and the activity log read one table | A `comments` table plus an event per comment |
 | A role change is an event about a user (`subject_user_id`, check constraint) | It belongs in the activity log but has no club | Leaving role changes out of the history |
-| Offset paging everywhere, comments deduped by id | One paging scheme for every list; a comment posted mid-scroll can only repeat, and the dedupe hides that | Cursor paging for comments only |
+| Offset paging everywhere but the activity log, comments deduped by id | One paging scheme for the lists, which stay small (thousands of rows, an indexed count in a few ms); a comment posted mid-scroll can only repeat, and the dedupe hides that | Cursor paging for every list, which loses "of N" and page numbers where they are cheap |
+| Cursor paging for the activity log, cursor = the last event's id | The log grows with every action in the app; an exact count of every match cost 33 ms (32.7) at 231,000 events and an offset page reads every row before it. A cursor page costs the same at any depth and size. The id alone is the cursor because events are append-only: the row it names always exists | Offset + count (measured: grows with the log); an estimated count from the planner (wrong after filters); an opaque `(created_at, id)` token (more to encode and validate for the same query) |
 | CSV rendered in the router, cells starting `= + - @` prefixed with `'`, UTF-8 BOM | CSV is a transport format; names are user input that Excel would run as formulas; Excel needs the BOM for non-ASCII | Rendering in the service; a CSV library |
 | Wrong current password is 403 | A 401 would make the frontend refresh and sign the user out | 401, or 400 with a new exception type |
 | Drafts are private to their lead (clubs and requests) | A draft is work in progress; reviewers see it once it is submitted. One rule per entity, used by both the row check and the list filter | Letting admins browse drafts |
@@ -371,4 +585,17 @@ database is Neon Postgres. See the README for the steps.
 | Exclusion constraint for double booking | The database guarantees it under any concurrency or code path | Check-then-insert in the service, which races |
 | Room row lock before booking writes | Racing bookings queue instead of deadlocking on each other's constraint checks; the 20-way test proves one wins | Retrying on deadlock |
 | Money in integer cents | Exact sums; no float rounding | `Numeric`/`Decimal`, which also works but complicates JSON and the frontend |
+| Cache only the room schedule | The only read that is identical for every user, read-heavy and changed through one write path (`_commit`); per-user lists (clubs, requests) would need a key per user and risk serving one user's data to another | Caching the admin activity log (cleared by every action in the app) or `/rooms` (rooms only change through migrations, and the query is already trivial) |
+| Delete the key after the commit; 60 s TTL | Deleting before the commit lets a concurrent reader re-cache the old rows; the TTL bounds the remaining race and a failed delete | Write-through (updating the cached list on each write duplicates the query's logic) |
+| Redis optional, errors are a miss | Postgres has every answer; a cache must not add an outage | Failing requests when Redis is down |
+| One key per room and campus day | At the designed scale a room has over a thousand upcoming bookings; the form needs one day's. A booking covers at most two days, so a write clears at most four keys (old and new) | The whole upcoming schedule per room (about 80 KB per read at scale); arbitrary time ranges, whose keys no write could find to delete |
+| Day boundaries in the campus time zone | Every user of a day shares one key; the rooms are on campus | The browser's time zone, which splits one day into a key per zone |
+| fakeredis in tests | Tests stay one `pytest` against Postgres with no Redis to run; fakeredis implements the commands used | A Redis service in CI and locally |
+| Admit one API request per pool connection | Makes the threadpool deadlock impossible: an admitted request always finds a free connection, so no thread waits on the pool | A bigger pool (moves the threshold, doesn't remove it); async `get_db` (tried: `get_current_user` still holds the connection between steps); rewriting every route as async |
+| Login limit in Redis, fixed window, keyed by IP and email | Correct across worker processes (one atomic counter); a counter and an expiry are all there is to explain | An in-process counter (each worker would allow its own 10); a sliding window (a sorted set per key, for a burst that doesn't matter at this limit) |
+| A second login counter per email alone, 50 per 15 minutes | The client IP comes from a header the client can write, so the per-IP counter can be dodged; a per-email cap holds however the address is reported. Costs a lockout anyone can trigger for 15 minutes | Trusting only the rightmost `X-Forwarded-For` hop (depends on Render's proxy behaviour, not verified); a per-email lockout alone (one guesser from one address would lock the owner out after 10) |
+| Login limit fails open | A Redis outage must not stop every user signing in; Argon2 still slows each guess | Failing closed (Redis down = nobody can sign in) |
+| Worker count from `WEB_CONCURRENCY` | uvicorn's standard variable: no app setting, one value per environment | A worker setting in `config.py`, or gunicorn as a process manager |
+| Keep the room-schedule cache after measuring it | It took 27% of queries off Postgres under a read-heavy mix, p95 unchanged and the mean schedule read 1.53 → 1.25 ms; no other read was expensive enough to cache once the activity count was gone | Caching the activity log's first page (every action in the app invalidates it); removing the cache (it is cheap and correct) |
+| Measure on pinned vCPUs, at a fixed arrival rate | Shared cores made identical runs differ by 30% and let one tier take another's CPU; a fixed rate means a slow configuration gets the same load, so "sustained" is comparable | A closed model with fixed virtual users (throughput capped by think time); k6 on a second machine (not needed: k6 used under 28% of its CPUs) |
 | Rooms seeded by their migration | Every environment needs them; no admin UI exists for rooms yet | Seeding rooms only in `seed-demo` |

@@ -3,8 +3,9 @@ Like clubs, every write locks the request row first and commits once with its
 history event."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
+from zoneinfo import ZoneInfo
 
 from psycopg2.errors import ExclusionViolation
 from sqlalchemy import ColumnElement, ScalarSelect, and_, func, or_, select
@@ -12,10 +13,12 @@ from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from app import cache
 from app.exceptions import Conflict, Forbidden, NotFound
 from app.listing import Page, paginate
 from app.models import (
     AWAITING_APPROVAL_STATUSES,
+    SLOT_HOLDING_STATUSES,
     Clubs,
     ClubStatus,
     Event,
@@ -52,6 +55,11 @@ TIME_BOUND_ACTIONS = (
     RequestAction.approve,
 )
 NO_DOUBLE_BOOKING_CONSTRAINT = "no_double_booking"
+# How stale a room's schedule may get if a write's cache delete fails. Every
+# booking write clears it, so this only bounds the failure case.
+ROOM_SCHEDULE_TTL_SECONDS = 60
+# UTM's time zone: a room's schedule is read one campus day at a time.
+CAMPUS_TIME_ZONE = ZoneInfo("America/Toronto")
 
 
 @dataclass(frozen=True)
@@ -201,6 +209,65 @@ def list_rooms(db: Session) -> list[Room]:
     return db.query(Room).order_by(Room.name).all()
 
 
+@dataclass(frozen=True)
+class BookedSlot:
+    starts_at: datetime
+    ends_at: datetime
+
+
+def list_room_schedule(db: Session, room_id: int, day: date) -> list[BookedSlot]:
+    """The slots held in the room on one campus day, earliest first: times
+    only, so anyone signed in may see them. Cache-aside: the same answer for
+    every user, cleared by every booking write (_commit)."""
+    key = _room_schedule_key(room_id, day)
+    cached = cache.get_json(key)
+    if cached is not None:
+        return [
+            BookedSlot(datetime.fromisoformat(start), datetime.fromisoformat(end))
+            for start, end in cached
+        ]
+
+    if db.get(Room, room_id) is None:
+        raise NotFound("Room not found")
+    day_start = datetime.combine(day, time(), tzinfo=CAMPUS_TIME_ZONE)
+    the_day = Range(day_start, day_start + timedelta(days=1), bounds="[)")
+    slots = [
+        BookedSlot(starts_at, ends_at)
+        for starts_at, ends_at in db.execute(
+            select(func.lower(Request.booked_during), func.upper(Request.booked_during))
+            .where(
+                Request.room_id == room_id,
+                Request.status.in_(SLOT_HOLDING_STATUSES),
+                Request.booked_during.overlaps(the_day),
+            )
+            .order_by(Request.booked_during)
+        ).tuples()
+    ]
+    cache.set_json(
+        key,
+        [[slot.starts_at.isoformat(), slot.ends_at.isoformat()] for slot in slots],
+        ROOM_SCHEDULE_TTL_SECONDS,
+    )
+    return slots
+
+
+def _room_schedule_key(room_id: int, day: date) -> str:
+    return f"room-schedule:{room_id}:{day.isoformat()}"
+
+
+def _room_schedule_keys(request: Request) -> list[str]:
+    """The cached days a booking appears on: one, or two past midnight."""
+    if request.room_id is None or request.booked_during is None:
+        return []
+    starts_at, ends_at = request.booked_during.lower, request.booked_during.upper
+    assert starts_at is not None and ends_at is not None  # booking_bounded
+    first = starts_at.astimezone(CAMPUS_TIME_ZONE).date()
+    # The range excludes its end, so a booking ending at midnight stays on one day.
+    last = (ends_at - timedelta(microseconds=1)).astimezone(CAMPUS_TIME_ZONE).date()
+    days = [first + timedelta(days=offset) for offset in range((last - first).days + 1)]
+    return [_room_schedule_key(request.room_id, day) for day in days]
+
+
 # --- writing ----------------------------------------------------------------
 
 
@@ -241,6 +308,8 @@ def update_request(
     ensure_owner(club, user)
     new_room_id = details.room_id if isinstance(details, RoomBookingDetails) else None
     _lock_rooms(db, {request.room_id, new_room_id})
+    # Before the edit: a booking moved to another room or day frees these.
+    old_schedule_keys = _room_schedule_keys(request)
     if request.status not in EDITABLE_STATUSES:
         raise Conflict(
             "Only a draft, or a request with changes requested, can be edited"
@@ -254,6 +323,7 @@ def update_request(
         _store_details(db, request, details)
     request.updated_at = datetime.now(UTC)
     _commit(db, request)
+    cache.delete(*old_schedule_keys)
     return _view(db, request, club, user)
 
 
@@ -471,10 +541,12 @@ def _record(
 
 def _commit(db: Session, request: Request) -> None:
     """Commits, turning the database's no-double-booking refusal into a
-    Conflict that names the room. Read the name first: a failed commit
-    expires every loaded object."""
+    Conflict that names the room, then clears a booking's cached room
+    schedule. Read the room and its days first: a failed commit expires every
+    loaded object."""
     with db.no_autoflush:
         room = db.get(Room, request.room_id) if request.room_id is not None else None
+        schedule_keys = _room_schedule_keys(request)
     room_name = room.name if room is not None else ""
     try:
         db.commit()
@@ -489,6 +561,9 @@ def _commit(db: Session, request: Request) -> None:
                 "Choose another time or room."
             ) from error
         raise
+    # After the commit, so no reader can cache the old schedule again from a
+    # transaction that hasn't committed yet.
+    cache.delete(*schedule_keys)
 
 
 def _view(db: Session, request: Request, club: Clubs, user: User) -> RequestView:
