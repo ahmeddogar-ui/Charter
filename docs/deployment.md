@@ -67,7 +67,7 @@ wipe a database that isn't a demo. If it stops partway, run it again.
 
 ### 4. Smoke test
 
-Replace `APP` with the service's URL (`https://charter-XXXX.onrender.com`).
+Replace `APP` with the service's URL; the live demo is `club-setup-tool-jbg4.onrender.com`.
 The first request after 15 idle minutes takes about a minute while the free
 instance wakes.
 

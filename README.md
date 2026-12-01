@@ -6,7 +6,7 @@
 </p>
 <p align="center">Club operations for student unions: every club, request and approval in one place.</p>
 <p align="center">
-  <a href="#try-it">Live demo</a> ·
+  <a href="https://club-setup-tool-jbg4.onrender.com">Live demo</a> ·
   <a href="docs/trailer.mp4">Watch the trailer</a> ·
   <a href="https://github.com/ahmeddogar-ui/charter/actions/workflows/ci.yml"><img src="https://github.com/ahmeddogar-ui/charter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" align="center"></a>
 </p>
@@ -59,7 +59,7 @@
 
 ## Try it
 
-**Live demo:** link coming soon. It runs on a free server that sleeps when
+**Live demo:** [club-setup-tool-jbg4.onrender.com](https://club-setup-tool-jbg4.onrender.com). It runs on a free server that sleeps when
 idle, so the first visit can take about a minute.
 
 Sign in with any of these accounts (password `demo-password`):
