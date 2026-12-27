@@ -5,9 +5,11 @@
   </picture>
 </p>
 <p align="center">Club operations for student unions: every club, request and approval in one place.</p>
+<h3 align="center"><a href="https://club-setup-tool-jbg4.onrender.com">Try the live demo →</a></h3>
+<p align="center">One click, no sign-up: pick a demo role on the landing page.<br>
+The free server can take up to a minute to wake on the first visit.</p>
 <p align="center">
-  <a href="https://club-setup-tool-jbg4.onrender.com">Live demo</a> ·
-  <a href="docs/trailer.mp4">Watch the trailer</a> ·
+  <a href="docs/trailer.mp4">Watch the 36-second trailer</a> ·
   <a href="https://github.com/ahmeddogar-ui/charter/actions/workflows/ci.yml"><img src="https://github.com/ahmeddogar-ui/charter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" align="center"></a>
 </p>
 
@@ -59,10 +61,12 @@
 
 ## Try it
 
-**Live demo:** [club-setup-tool-jbg4.onrender.com](https://club-setup-tool-jbg4.onrender.com). It runs on a free server that sleeps when
-idle, so the first visit can take about a minute.
+**Live demo:** [club-setup-tool-jbg4.onrender.com](https://club-setup-tool-jbg4.onrender.com).
+On the landing page, **Explore the live demo** signs you in as the admin in
+one click, and **Explore as …** opens any role. It runs on a free server that
+sleeps when idle, so the first visit can take about a minute.
 
-Sign in with any of these accounts (password `demo-password`):
+Or sign in with any of these accounts (password `demo-password`):
 
 | Account | Role |
 | --- | --- |
