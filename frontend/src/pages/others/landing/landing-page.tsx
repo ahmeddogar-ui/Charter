@@ -1,8 +1,11 @@
 import { AppLogo } from "@/components/shared/app-logo";
 import { PageMeta } from "@/components/shared/page-meta";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useAuth } from "@/contexts";
-import { Link } from "react-router";
+import { apiFetch } from "@/lib/api";
+import type { LoginResponse } from "@/lib/types";
+import { useMutation } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router";
 
 const FEATURES = [
   {
@@ -24,6 +27,7 @@ const FEATURES = [
 
 // Created by `python -m app.cli seed-demo` (app/seed.py).
 const DEMO_PASSWORD = "demo-password";
+const DEMO_ADMIN_EMAIL = "demo-admin@example.com";
 const DEMO_ACCOUNTS = [
   {
     role: "Club lead",
@@ -32,7 +36,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     role: "Admin",
-    email: "demo-admin@example.com",
+    email: DEMO_ADMIN_EMAIL,
     does: "Reviews clubs and requests, and sees the activity log.",
   },
   {
@@ -41,6 +45,50 @@ const DEMO_ACCOUNTS = [
     does: "Gives funding requests their second approval.",
   },
 ];
+
+/** Signs straight in as a demo account, so a visitor sees the app in one
+ * click instead of copying a login into the form. */
+function ExploreAsButton({
+  email,
+  label,
+  size,
+  variant,
+}: {
+  email: string;
+  label: string;
+  size?: "lg";
+  variant?: "outline";
+}) {
+  const { signIn } = useAuth();
+  const navigate = useNavigate();
+  const login = useMutation({
+    mutationFn: () =>
+      apiFetch<LoginResponse>("/auth/login", {
+        method: "POST",
+        body: new URLSearchParams({ username: email, password: DEMO_PASSWORD }),
+      }),
+    onSuccess: (response) => {
+      signIn(response.access_token);
+      void navigate("/");
+    },
+  });
+
+  return (
+    <span className="inline-flex flex-col items-center gap-1">
+      <Button
+        size={size}
+        variant={variant}
+        disabled={login.isPending}
+        onClick={() => login.mutate()}
+      >
+        {login.isPending ? "Opening the demo..." : label}
+      </Button>
+      {login.error && (
+        <span className="text-sm text-red-500">{login.error.message}</span>
+      )}
+    </span>
+  );
+}
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -76,7 +124,15 @@ export default function LandingPage() {
               </Link>
             ) : (
               <>
-                <Link to="/signup" className={buttonVariants({ size: "lg" })}>
+                <ExploreAsButton
+                  email={DEMO_ADMIN_EMAIL}
+                  label="Explore the live demo"
+                  size="lg"
+                />
+                <Link
+                  to="/signup"
+                  className={buttonVariants({ size: "lg", variant: "outline" })}
+                >
                   Create an account
                 </Link>
                 <Link
@@ -88,7 +144,21 @@ export default function LandingPage() {
               </>
             )}
           </div>
+          {!user && (
+            <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+              No sign-up needed. The free server can take up to a minute to wake
+              on the first visit.
+            </p>
+          )}
         </section>
+
+        <img
+          src="/images/landing/review-queue.png"
+          alt="Charter's admin review queue, with clubs waiting for review"
+          width={1280}
+          height={800}
+          className="mx-auto mb-16 w-full rounded-2xl border border-gray-200 shadow-lg dark:border-gray-800"
+        />
 
         <section
           aria-labelledby="try-the-demo"
@@ -101,7 +171,8 @@ export default function LandingPage() {
             Try the demo
           </h2>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            Sign in as any of these. The password for each is{" "}
+            Explore as any of these in one click, or sign in with the email and
+            the password{" "}
             <code className="font-mono text-gray-800 dark:text-white/90">
               {DEMO_PASSWORD}
             </code>
@@ -116,12 +187,21 @@ export default function LandingPage() {
                 <span className="w-36 shrink-0 font-medium text-gray-800 dark:text-white/90">
                   {account.role}
                 </span>
-                <code className="font-mono text-sm text-gray-800 dark:text-white/90">
+                <code className="font-mono text-sm whitespace-nowrap text-gray-800 dark:text-white/90">
                   {account.email}
                 </code>
                 <span className="text-sm text-gray-500 dark:text-gray-400">
                   {account.does}
                 </span>
+                {!user && (
+                  <span className="sm:ms-auto">
+                    <ExploreAsButton
+                      email={account.email}
+                      label={`Explore as ${account.role}`}
+                      variant="outline"
+                    />
+                  </span>
+                )}
               </li>
             ))}
           </ul>
